@@ -156,8 +156,14 @@ function csrfField(): string {
 // Gibt die user_id zurück wenn der Key gültig ist, sonst null.
 function getUserIdFromApiKey(): ?int {
     // 1. Authorization: Bearer <key>
-    $header = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
-    $key    = str_replace('Bearer ', '', $header);
+    // Apache mit mod_php legt den Authorization-Header nicht in $_SERVER ab –
+    // daher zusätzlich aus getallheaders() lesen (Name ohne Rücksicht auf
+    // Groß-/Kleinschreibung: hinter dem Proxy kommt er als „authorization“).
+    $header = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
+    if (!$header && function_exists('getallheaders')) {
+        $header = array_change_key_case(getallheaders(), CASE_LOWER)['authorization'] ?? '';
+    }
+    $key = preg_match('/^Bearer\s+(\S+)/i', $header, $m) ? $m[1] : '';
 
     // 2. Custom Header: X-Api-Key: <key>  (Nginx-kompatibler Workaround)
     if (!$key) {

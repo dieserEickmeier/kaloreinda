@@ -37,18 +37,23 @@ renderHeader('API-Dokumentation', 'profil');
 <div class="kt-card" style="margin-bottom:1rem;">
     <div style="font-size:.78rem;color:var(--muted);font-weight:600;text-transform:uppercase;
                 letter-spacing:.05em;margin-bottom:.75rem;">Authentifizierung</div>
-    <p style="font-size:.88rem;margin-bottom:.75rem;">
-        Jede externe Anfrage benötigt den API-Key — entweder als
-        <code>Authorization: Bearer &lt;key&gt;</code> Header oder als
-        <code>api_key</code> Feld im JSON-Body.
+    <p style="font-size:.88rem;margin-bottom:.5rem;">
+        Jede externe Anfrage benötigt den API-Key, auf einem dieser Wege:
+    </p>
+    <ul style="font-size:.85rem;margin:0 0 .75rem;padding-left:1.2rem;line-height:1.7;">
+        <li><code>Authorization: Bearer &lt;key&gt;</code> Header</li>
+        <li><code>X-Api-Key: &lt;key&gt;</code> Header</li>
+        <li><code>api_key</code> Feld im JSON-Body (nur POST/DELETE)</li>
+        <li><code>?api_key=&lt;key&gt;</code> in der URL – nur zum Testen, der Key landet sonst in Logs</li>
+    </ul>
+    <p style="font-size:.85rem;color:var(--muted);margin-bottom:.75rem;">
+        Der Key bestimmt das Konto – eine <code>user_id</code> wird nicht gebraucht.
+        Ungültiger oder fehlender Key: HTTP 401.
     </p>
     <p style="font-size:.78rem;color:var(--muted);margin-bottom:.5rem;">Dein API-Key:</p>
     <div style="background:var(--surface2);border-radius:10px;padding:.6rem .85rem;
                 font-family:monospace;font-size:.82rem;word-break:break-all;
                 color:var(--accent);"><?= htmlspecialchars($apiKey) ?></div>
-    <p style="font-size:.75rem;color:var(--muted);margin-top:.5rem;">
-        Deine user_id: <strong><?= $currentUser['id'] ?></strong>
-    </p>
 </div>
 
 <!-- ── Basis-URL ─────────────────────────────────────────────── -->
@@ -73,9 +78,8 @@ $endpoints = [
         'path'   => 'weight.php?limit=30',
         'desc'   => 'Letzte N Gewichtseinträge abrufen',
         'params' => [
-            'limit' => 'Anzahl Einträge (1–365, Standard: 30)',
-            'datum' => 'Alternativ: einzelnen Tag abrufen (YYYY-MM-DD)',
-            'user_id' => 'Pflicht bei API-Key-Auth',
+            'limit' => 'Anzahl Einträge, neueste zuerst (1–365, Standard: 30)',
+            'datum' => 'Alternativ: einzelnen Tag abrufen (YYYY-MM-DD) – Antwort dann {"ok":true,"eintrag":{…}}, bzw. "eintrag":null ohne Messung',
         ],
         'example_req' => null,
         'example_res' => '{"ok":true,"eintraege":[{"id":1,"datum":"2026-06-22","kg":"82.50"}]}',
@@ -83,9 +87,12 @@ $endpoints = [
     [
         'method' => 'POST',
         'path'   => 'weight.php',
-        'desc'   => 'Gewicht eintragen oder überschreiben',
-        'params' => [],
-        'example_req' => '{"kg": 82.5, "datum": "2026-06-22", "user_id": ' . $currentUser['id'] . ', "api_key": "..."}',
+        'desc'   => 'Gewicht eintragen – ein Wert pro Tag, ein vorhandener wird überschrieben',
+        'params' => [
+            'kg'    => 'Gewicht in kg (über 20 und unter 300, sonst HTTP 400)',
+            'datum' => 'Optional, YYYY-MM-DD (Standard: heute)',
+        ],
+        'example_req' => '{"kg": 82.5, "datum": "2026-06-22", "api_key": "..."}',
         'example_res' => '{"ok":true,"datum":"2026-06-22","kg":82.5}',
     ],
     [
@@ -93,7 +100,7 @@ $endpoints = [
         'path'   => 'weight.php',
         'desc'   => 'Eintrag löschen',
         'params' => [],
-        'example_req' => '{"id": 42, "user_id": ' . $currentUser['id'] . ', "api_key": "..."}',
+        'example_req' => '{"id": 42, "api_key": "..."}',
         'example_res' => '{"ok":true,"affected":1}',
     ],
 ];
@@ -144,20 +151,23 @@ $actEndpoints = [
         'desc'   => 'Aktivitäten eines Tages abrufen (inkl. Summe)',
         'params' => [
             'datum'           => 'Datum (YYYY-MM-DD, Standard: heute)',
+            'days'            => 'Alternativ: alle Einträge der letzten N Tage in einem Aufruf (1–90) – Antwort dann mit "days" statt "datum"',
             'exclude_workout' => 'Optional, 1/true: Einträge mit Bezeichnung "Workout" werden weder zurückgegeben noch summiert (Standard: alle Einträge)',
-            'user_id'         => 'Pflicht bei API-Key-Auth',
         ],
         'example_req' => null,
-        'example_res' => '{"ok":true,"datum":"2026-06-22","exclude_workout":false,"total_kcal":350,"eintraege":[{"id":1,"bezeichnung":"Laufen 5km","kcal":350}]}',
+        'example_res' => '{"ok":true,"datum":"2026-06-22","exclude_workout":false,"total_kcal":350,"eintraege":[{"id":1,"datum":"2026-06-22","bezeichnung":"Laufen 5km","kcal":350,"erstellt_am":"2026-06-22 18:04:11"}]}',
     ],
     [
         'method' => 'POST',
         'path'   => 'activity.php',
         'desc'   => 'Aktivität eintragen',
         'params' => [
-            'ersetzen' => 'Optional, true: ersetzt per API angelegte Einträge mit gleicher Bezeichnung an diesem Tag (z.B. „Aktive Energie“ mehrmals täglich senden). In der App erfasste Einträge bleiben.',
+            'kcal'        => 'Ganze kcal (1–10000, sonst HTTP 400)',
+            'bezeichnung' => 'Optional (Standard: „Training“)',
+            'datum'       => 'Optional, YYYY-MM-DD (Standard: heute)',
+            'ersetzen'    => 'Optional, true: ersetzt per API angelegte Einträge mit gleicher Bezeichnung an diesem Tag (z.B. „Aktive Energie“ mehrmals täglich senden). In der App erfasste Einträge bleiben.',
         ],
-        'example_req' => '{"kcal": 350, "bezeichnung": "Laufen 5km", "datum": "2026-06-22", "user_id": ' . $currentUser['id'] . ', "api_key": "..."}',
+        'example_req' => '{"kcal": 350, "bezeichnung": "Laufen 5km", "datum": "2026-06-22", "api_key": "..."}',
         'example_res' => '{"ok":true,"id":1,"datum":"2026-06-22","bezeichnung":"Laufen 5km","kcal":350,"ersetzt":0}',
     ],
     [
@@ -169,7 +179,7 @@ $actEndpoints = [
             'datum'       => 'Optional, YYYY-MM-DD (Standard: heute)',
             'bezeichnung' => 'Optional (Standard: „Schritte“)',
         ],
-        'example_req' => '{"schritte": 8432, "user_id": ' . $currentUser['id'] . ', "api_key": "..."}',
+        'example_req' => '{"schritte": 8432, "api_key": "..."}',
         'example_res' => '{"ok":true,"id":46,"datum":"2026-06-22","bezeichnung":"Schritte","schritte":8432,"schrittlaenge_m":0.755,"kg":81.7,"kcal":296,"ersetzt":1,"aktiv_gesamt":296,"gegessen":1240,"ziel":2386,"uebrig":1146}',
     ],
     [
@@ -177,7 +187,7 @@ $actEndpoints = [
         'path'   => 'activity.php',
         'desc'   => 'Aktivität löschen',
         'params' => [],
-        'example_req' => '{"id": 1, "user_id": ' . $currentUser['id'] . ', "api_key": "..."}',
+        'example_req' => '{"id": 1, "api_key": "..."}',
         'example_res' => '{"ok":true,"affected":1}',
     ],
 ];
@@ -225,8 +235,7 @@ foreach ($actEndpoints as $ep): ?>
         <li>Aktion: <strong>Gesundheitsmuster</strong> → Körpermasse abrufen (letzter Eintrag)</li>
         <li>Aktion: <strong>URL</strong> → <code>https://k.eick-hoff.de/api/weight.php</code></li>
         <li>Aktion: <strong>Wörterbuch</strong> mit Schlüsseln:
-            <code>kg</code> (Messung), <code>user_id</code> (<?= $currentUser['id'] ?>),
-            <code>api_key</code> (s.o.)</li>
+            <code>kg</code> (Messung) und <code>api_key</code> (s.o.)</li>
         <li>Aktion: <strong>Inhalt der URL abrufen</strong> → Methode: POST, Body: Wörterbuch als JSON</li>
     </ol>
     <p style="font-size:.85rem;margin:1.25rem 0 .75rem;">
@@ -236,8 +245,7 @@ foreach ($actEndpoints as $ep): ?>
         <li>Aktion: <strong>Gesundheitsmuster suchen</strong> → Schritte, Startdatum „heute“, gruppiert nach Tag</li>
         <li>Aktion: <strong>Statistik berechnen</strong> → Summe der Schritte</li>
         <li>Aktion: <strong>Wörterbuch</strong> mit Schlüsseln:
-            <code>schritte</code> (Summe als Zahl), <code>user_id</code> (<?= $currentUser['id'] ?>),
-            <code>api_key</code> (s.o.)</li>
+            <code>schritte</code> (Summe als Zahl) und <code>api_key</code> (s.o.)</li>
         <li>Aktion: <strong>Inhalt der URL abrufen</strong> → <code>https://k.eick-hoff.de/api/activity.php</code>, POST, Body: Wörterbuch als JSON</li>
         <li>Automation: beim Öffnen der App <em>und</em> täglich um 23:55 („Sofort ausführen“) – mehrfaches Senden ist unbedenklich, der Tageswert wird ersetzt.</li>
     </ol>
