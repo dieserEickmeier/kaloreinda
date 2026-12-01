@@ -17,7 +17,7 @@ Ziffernblatts in der Pebble-App, neben API-Adresse und Key; die Uhr speichert es
 
 ## `watchface/` – Ziffernblatt „Kalorien Schritte“
 
-Vier Layouts, die Sync-Logik ist gemeinsam (`src/c/main.c`); das Layout wird
+Zehn Layouts, die Sync-Logik ist gemeinsam (`src/c/main.c`); das Layout wird
 beim Bauen gewählt (siehe unten). Beide haben dieselbe App-ID – wer eine
 Variante installiert, ersetzt die andere, der API-Key bleibt.
 
@@ -46,6 +46,45 @@ Kalorien-Säule wie der Tagesbalken der App: von unten **gegessen** (weiß),
 darüber **frei** (grau), oben der **Bonus aus Bewegung** (blau, wie „kcal aktiv“
 unten links), über dem Ziel orange. Genau im Ziel ist die Säule komplett weiß;
 darunter steht, wie viel noch übrig ist.
+
+**Fallblatt** (`layout_fallblatt.h`) – wie eine Abfahrtstafel: jede Ziffer auf
+einer eigenen Klappe. Oben die Uhrzeit, darunter rechtsbündig **übrig** (weiß,
+über dem Ziel „DRÜBER“ orange), **Schritte** (Limette) und **Aktiv** (blau).
+
+**Tacho** (`layout_tacho.h`) – Rundinstrument: Die Skala ist das Kalorienziel,
+der gelbe Zeiger steht beim Gegessenen, der Bogen färbt sich wie der Tagesbalken
+(gegessen weiß, Bonus blau, über dem Ziel orange; außen der „rote Bereich“ hinter
+dem Ziel). In der Mitte Uhrzeit und Rest, unten ein Kilometerzähler mit den Schritten.
+
+**Wortuhr** (`layout_wortuhr.h`) – die Uhrzeit in Worten („ES IST FÜNF NACH HALB
+DREI“), vier Punkte für die Minuten dazwischen. Die übrigen Buchstaben füllen sich
+von unten grün bis zum Schrittziel. Unten Rest, Schritte, Datum und Aktivkalorien.
+
+**Gipfel** (`layout_gipfel.h`) – das Schrittziel als Berg: Ein Punkt wandert den
+Grat hinauf, die Fahne wird beim Ziel grün. Die Sonne zieht mit der Tageszeit
+(6–21 Uhr) über den Himmel, nachts der Mond. Oben Uhrzeit und Rest.
+
+**Tagesplan** (`layout_tagesplan.h`) – Kalorien- und Schritte-Balken mit einer
+Marke für „jetzt“ auf der Tagesachse 7–21 Uhr; darunter, wie weit du vor oder
+hinter einem gleichmäßig verteilten Tag liegst („136 kcal unter Plan“,
+„2.990 vor dem Plan“).
+
+**Leiste** (`layout_leiste.h`) – „Säulen“ im Stil des Store-Ziffernblatts
+TimeStyle: links die Uhrzeit groß und gestapelt (Stunden weiß, Minuten Limette),
+rechts eine graue Seitenleiste mit dem Datum (Tag im Kästchen), den beiden Säulen
+aus „Säulen“ samt Werten und unten den Aktivkalorien. Warnsymbole und Sync-Fehler
+stehen unten im schwarzen Bereich. Die Ziffern der Uhrzeit sind Bilder
+(`resources/images/ziffern_*.png`, Space Grotesk Bold in 108 bzw. 78 px), weil das
+SDK eigene Schriften nur bis etwa 76 px zulässt; sie werden zur Laufzeit eingefärbt.
+
+Varianten aus derselben Datei: `leiste_links` (Leiste links, Uhrzeit rechts),
+`leiste_hell` (weißer Hauptbereich, schwarze Stunden, grüne Minuten, schwarze
+Leiste), `leiste_farbe` (Leiste in Limette mit schwarzer Schrift, Säulen in einer
+schwarzen Mulde) und `leiste_ringe` (statt der Säulen ein Kalorien- und ein
+Schrittring mit dem Wert in der Mitte).
+
+Gemeinsame Bausteine der neuen Layouts (Maßstab für kleine Displays, Abschnitte
+des Tagesbalkens) stehen in `layout_kit.h`.
 
 Alle Kalorienwerte sind so aktuell wie der letzte Sync (höchstens eine
 Stunde alt). Das Ziffernblatt sendet außerdem jedes Mal, wenn es neu startet –
@@ -107,6 +146,8 @@ cd watchface && pebble build    # → build/watchface.pbw (Hero-Balken)
 cd watchface && LAYOUT=bento pebble build    # → Layout „Bento“
 cd watchface && LAYOUT=pixel pebble build    # → Layout „Pixel“
 cd watchface && LAYOUT=saeulen pebble build  # → Layout „Säulen“
+cd watchface && LAYOUT=fallblatt pebble build   # bzw. tacho, wortuhr, gipfel, tagesplan, leiste,
+                                                 # leiste_links, leiste_hell, leiste_farbe, leiste_ringe
 cd sync-app  && pebble build    # → build/sync-app.pbw
 ```
 

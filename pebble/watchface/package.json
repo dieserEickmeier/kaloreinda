@@ -110,6 +110,26 @@
           "targetPlatforms": [
             "emery"
           ]
+        },
+        {
+          "type": "bitmap",
+          "name": "ZIFFERN",
+          "file": "images/ziffern_gross.png",
+          "memoryFormat": "1BitPalette",
+          "targetPlatforms": [
+            "emery"
+          ]
+        },
+        {
+          "type": "bitmap",
+          "name": "ZIFFERN",
+          "file": "images/ziffern_klein.png",
+          "memoryFormat": "1BitPalette",
+          "targetPlatforms": [
+            "basalt",
+            "diorite",
+            "flint"
+          ]
         }
       ]
     }

@@ -1,7 +1,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Kalorien Schritte – Ziffernblatt für Pebble
 //
-// Drei Layouts, beim Build gewählt (layout_hero.h / layout_bento.h / layout_pixel.h).
+// Zehn Layouts, beim Build gewählt (layout_hero.h / layout_bento.h / layout_pixel.h /
+// layout_fallblatt.h / layout_tacho.h / layout_wortuhr.h / layout_gipfel.h / layout_tagesplan.h /
+// layout_leiste.h).
 // „Hero-Balken“ (Standard) – die Heute-Seite der KalorienTracker-App im Kleinformat:
 //   Uhrzeit, Datum (zweizeilig rechts: Wochentag / Tag + Monat)
 //   NOCH ÜBRIG  1.146 kcal               (orange „Über dem Ziel“)
@@ -13,6 +15,8 @@
 // „Pixel“ – Stunden und Minuten als LED-Punktraster untereinander, rechts eine
 //   Säule mit den Schritten bis zum Tagesziel, unten Aktivkalorien.
 //   Variante „Säulen“: zusätzlich eine Säule für „noch übrig“.
+// Dazu „Fallblatt“, „Tacho“, „Wortuhr“, „Gipfel“, „Tagesplan“ und „Leiste“ – siehe die
+// Kopfkommentare der jeweiligen Datei.
 //
 // Die Tagesschritte gehen stündlich (zur vollen Stunde) sowie um 23:55 ans
 // Handy. Der JavaScript-Teil (src/pkjs/index.js) leitet sie an die
@@ -95,7 +99,7 @@ static int steps_today(void) {
 }
 
 // Zahl mit Tausenderpunkt: 8432 → „8.432“, -1 → „-“
-static void format_num(int n, char *buf, size_t len) {
+static inline void format_num(int n, char *buf, size_t len) {
   if (n < 0)          snprintf(buf, len, "-");
   else if (n >= 1000) snprintf(buf, len, "%d.%03d", n / 1000, n % 1000);
   else                snprintf(buf, len, "%d", n);
@@ -327,7 +331,9 @@ static void draw_warn_icons(GContext *ctx, int x, int y, bool big) {
   if (battery_low())   x += draw_battery_low_icon(ctx, GPoint(x, y), big) + 6;
   if (quiet_on())      draw_quiet_icon(ctx, GPoint(x, y), big);
 }
-// ── Layout (beim Build gewählt, siehe wscript: LAYOUT=hero|bento|pixel|saeulen)
+// ── Layout (beim Build gewählt, siehe wscript: LAYOUT=hero|bento|pixel|saeulen|
+//    fallblatt|tacho|wortuhr|gipfel|tagesplan|leiste, dazu leiste_links|leiste_hell|
+//    leiste_farbe|leiste_ringe)
 //
 // Jede Layout-Datei liefert canvas_update(), layout_init() und layout_deinit()
 // und nutzt Zustand und Zeichenhilfen von oben.
@@ -335,6 +341,19 @@ static void draw_warn_icons(GContext *ctx, int x, int y, bool big) {
   #include "layout_pixel.h"
 #elif defined(LAYOUT_BENTO)
   #include "layout_bento.h"
+#elif defined(LAYOUT_FALLBLATT)
+  #include "layout_fallblatt.h"
+#elif defined(LAYOUT_TACHO)
+  #include "layout_tacho.h"
+#elif defined(LAYOUT_WORTUHR)
+  #include "layout_wortuhr.h"
+#elif defined(LAYOUT_GIPFEL)
+  #include "layout_gipfel.h"
+#elif defined(LAYOUT_TAGESPLAN)
+  #include "layout_tagesplan.h"
+#elif defined(LAYOUT_LEISTE) || defined(LAYOUT_LEISTE_LINKS) || defined(LAYOUT_LEISTE_HELL) || \
+      defined(LAYOUT_LEISTE_FARBE) || defined(LAYOUT_LEISTE_RINGE)
+  #include "layout_leiste.h"
 #else
   #include "layout_hero.h"
 #endif
