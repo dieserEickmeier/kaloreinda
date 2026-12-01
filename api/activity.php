@@ -12,6 +12,7 @@
  *        Antwort enthält zusätzlich die Tagesbilanz: aktiv_gesamt, gegessen,
  *        ziel, uebrig (wie auf „Heute“)
  * GET    /api/activity.php?datum=2026-06-22&exclude_workout=1
+ * GET    /api/activity.php?limit=7   → die letzten N Einträge (Profil, Liste „Einträge“)
  * DELETE /api/activity.php  Body: { "id": 1 }
  *
  * GET-Parameter exclude_workout (optional, Standard: nicht gesetzt = alle Einträge):
@@ -60,7 +61,7 @@ if ($method === 'GET') {
     if ($days > 0 && $days <= 90) {
         $excludeWorkout = filter_var($_GET['exclude_workout'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $workoutFilter  = $excludeWorkout ? " AND LOWER(bezeichnung) != 'workout'" : '';
-        $stmt = $db->prepare("SELECT id, datum, bezeichnung, kcal, erstellt_am
+        $stmt = $db->prepare("SELECT id, datum, bezeichnung, kcal, quelle, erstellt_am
                               FROM aktivitaet_log
                               WHERE datum >= DATE_SUB(CURDATE(), INTERVAL ? DAY)
                                 AND user_id = ?{$workoutFilter}
@@ -74,6 +75,20 @@ if ($method === 'GET') {
             'exclude_workout' => $excludeWorkout,
             'total_kcal' => $total, 'eintraege' => $rows,
         ]);
+        exit;
+    }
+
+    // Letzte-N-Modus: ?limit=7 liefert die letzten N Einträge über alle Tage
+    $limit = (int)($_GET['limit'] ?? 0);
+    if ($limit > 0) {
+        $limit = min($limit, 100);
+        $stmt  = $db->prepare("SELECT id, datum, bezeichnung, kcal, quelle, erstellt_am
+                               FROM aktivitaet_log WHERE user_id = ?
+                               ORDER BY datum DESC, erstellt_am DESC, id DESC LIMIT ?");
+        $stmt->bind_param('ii', $userId, $limit);
+        $stmt->execute();
+        echo json_encode(['ok' => true, 'limit' => $limit,
+                          'eintraege' => $stmt->get_result()->fetch_all(MYSQLI_ASSOC)]);
         exit;
     }
 
@@ -120,15 +135,10 @@ if ($method === 'POST') {
             echo json_encode(['ok' => false, 'error' => 'schritte muss eine ganze Zahl zwischen 0 und 200000 sein']);
             exit;
         }
-        // Gewicht: letzte Messung an/vor dem Tag, sonst die früheste vorhandene
-        $stmt = $db->prepare("SELECT kg FROM gewicht WHERE user_id = ?
-                              ORDER BY (datum <= ?) DESC,
-                                       CASE WHEN datum <= ? THEN datum END DESC,
-                                       datum ASC, id DESC
-                              LIMIT 1");
-        $stmt->bind_param('iss', $userId, $datum, $datum);
-        $stmt->execute();
-        $kg = (float)($stmt->get_result()->fetch_assoc()['kg'] ?? 0);
+        // Gewicht: Trend (wie überall in der App) an/vor dem Tag, sonst der früheste
+        $trend = gewichtsTrend($db, $userId);
+        [$kg] = trendKgAm($trend, $datum);
+        $kg = (float)($kg ?? ($trend ? round($trend[0]['trend'], 1) : 0));
         if ($kg <= 0) {
             http_response_code(400);
             echo json_encode(['ok' => false, 'error' => 'Kein Gewicht hinterlegt – bitte zuerst im Profil eintragen']);

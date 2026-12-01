@@ -24,6 +24,19 @@ if (!$code || !preg_match('/^\d{5,20}$/', $code)) {
 
 $db = db();
 
+// Zuletzt gegessene Menge des Nutzers für dieses Produkt (direkte Einträge,
+// nicht aus Gerichten) – das Produkt-Sheet wählt sie vor.
+function mitLetzterMenge(mysqli $db, int $userId, array $p): array {
+    $st = $db->prepare("SELECT menge_g FROM eintraege
+                        WHERE user_id = ? AND produkt_id = ? AND gericht_id IS NULL
+                        ORDER BY erstellt_am DESC, id DESC LIMIT 1");
+    $pid = (int)$p['id'];
+    $st->bind_param('ii', $userId, $pid);
+    $st->execute();
+    $p['letzte_menge_g'] = $st->get_result()->fetch_column() ?: null;
+    return $p;
+}
+
 // ─── 1. Lokale DB prüfen ──────────────────────────────────────────────────
 // Cache-Alterung: ein Treffer wird direkt verwendet, wenn er manuell
 // angelegt wurde (quelle='manuell' – es gibt keine externe Quelle, von der
@@ -50,7 +63,7 @@ if ($cached) {
     unset($cached['frisch'], $cached['kuerzlich']);
     if ($cached['quelle'] === 'manuell'
         || ($frisch && (!is_null($cached['portion_g']) || $kuerzlich))) {
-        echo json_encode(['ok' => true, 'product' => $cached, 'from' => 'cache']);
+        echo json_encode(['ok' => true, 'product' => mitLetzterMenge($db, (int)$userId, $cached), 'from' => 'cache']);
         exit;
     }
 }
@@ -58,8 +71,9 @@ if ($cached) {
 // Veralteter Cache-Eintrag als Rückfall, falls OpenFoodFacts nicht antwortet
 // oder das Produkt dort inzwischen fehlt – besser alte Werte als gar keine.
 function cacheFallbackOder(?array $cached, string $error, bool $offline): void {
+    global $db, $userId;
     if ($cached) {
-        echo json_encode(['ok' => true, 'product' => $cached, 'from' => 'cache-veraltet']);
+        echo json_encode(['ok' => true, 'product' => mitLetzterMenge($db, (int)$userId, $cached), 'from' => 'cache-veraltet']);
     } else {
         echo json_encode(['ok' => false, 'error' => $error, 'offline' => $offline]);
     }
@@ -150,4 +164,4 @@ $s->bind_param('s', $code);
 $s->execute();
 $row = $s->get_result()->fetch_assoc();
 
-echo json_encode(['ok' => true, 'product' => $row, 'from' => 'openfoodfacts']);
+echo json_encode(['ok' => true, 'product' => mitLetzterMenge($db, (int)$userId, $row), 'from' => 'openfoodfacts']);

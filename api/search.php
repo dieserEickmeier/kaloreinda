@@ -12,6 +12,12 @@ $userId = $user['id'];
 $db = db();
 $q  = trim($_GET['q'] ?? '');
 
+// Zuletzt gegessene Menge je Produkt (nur direkte Einträge, nicht aus Gerichten):
+// das Produkt-Sheet wählt sie vor, die Kacheln zeigen „zuletzt 150 g“.
+$letzteMenge = "(SELECT e2.menge_g FROM eintraege e2
+                 WHERE e2.user_id = ? AND e2.produkt_id = p.id AND e2.gericht_id IS NULL
+                 ORDER BY e2.erstellt_am DESC, e2.id DESC LIMIT 1) AS letzte_menge_g";
+
 if ($q === '') {
     // Ohne Suchbegriff: Top 5 der meistgenutzten Produkte des Nutzers
     // (aus der Verlaufstabelle, nur Einträge mit verknüpftem produkt_id,
@@ -21,7 +27,7 @@ if ($q === '') {
     // dadurch nicht in den häufigen Lebensmitteln.
     $stmt = $db->prepare("
         SELECT p.id, p.name, p.kcal_100g, p.eiweiss_100g, p.fett_100g, p.kh_100g, p.portion_g, p.quelle, p.ersteller_id,
-               COUNT(*) AS anzahl
+               COUNT(*) AS anzahl, {$letzteMenge}
         FROM eintraege e
         JOIN produkte p ON p.id = e.produkt_id
         WHERE e.user_id = ?
@@ -30,7 +36,7 @@ if ($q === '') {
         ORDER BY anzahl DESC, MAX(e.erstellt_am) DESC
         LIMIT 8
     ");
-    $stmt->bind_param('i', $userId);
+    $stmt->bind_param('ii', $userId, $userId);
 } else {
     // Mit Suchbegriff: Volltextsuche in der produkte-Tabelle.
     // Reihenfolge: Eigeneinträge des Nutzers zuerst (nach Häufigkeit),
@@ -41,7 +47,7 @@ if ($q === '') {
     // MATCH...AGAINST (FULLTEXT ft_name, siehe schema.sql) umstellen.
     $stmt = $db->prepare("
         SELECT p.id, p.name, p.kcal_100g, p.eiweiss_100g, p.fett_100g, p.kh_100g, p.portion_g, p.quelle, p.ersteller_id,
-               COUNT(e.id) AS anzahl
+               COUNT(e.id) AS anzahl, {$letzteMenge}
         FROM produkte p
         LEFT JOIN eintraege e ON e.produkt_id = p.id AND e.user_id = ?
         WHERE p.name LIKE ?
@@ -53,7 +59,7 @@ if ($q === '') {
         ORDER BY anzahl DESC, p.name ASC
         LIMIT 20
     ");
-    $stmt->bind_param('isi', $userId, $like, $userId);
+    $stmt->bind_param('iisi', $userId, $userId, $like, $userId);
 }
 
 $stmt->execute();

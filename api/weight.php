@@ -3,6 +3,7 @@
  * Gewicht-Tracking API
  *
  * POST   /api/weight.php  Body: { "kg": 82.5, "datum": "2026-06-22" }
+ *        kg auch als Text mit Dezimalkomma: "82,5"
  * GET    /api/weight.php?limit=30
  * GET    /api/weight.php?datum=2026-06-22
  * DELETE /api/weight.php  Body: { "id": 123 }
@@ -59,12 +60,14 @@ if ($method === 'GET') {
 // ─── POST ─────────────────────────────────────────────────────────────────────
 if ($method === 'POST') {
     $body  = json_decode(file_get_contents('php://input'), true) ?? [];
-    $kg    = (float)($body['kg'] ?? 0);
+    // Zahl oder Text – Dezimalkomma wie im Eingabefeld („79,7“) oder Punkt
+    $kgRoh = str_replace(',', '.', trim((string)($body['kg'] ?? '')));
+    $kg    = is_numeric($kgRoh) ? round((float)$kgRoh, 2) : 0.0;
     $datum = preg_match('/^\d{4}-\d{2}-\d{2}$/', $body['datum'] ?? '')
              ? $body['datum'] : date('Y-m-d');
-    if ($kg <= 20 || $kg >= 300) {
+    if ($kg < 20 || $kg > 300) {
         http_response_code(400);
-        echo json_encode(['ok' => false, 'error' => 'kg muss zwischen 20 und 300 liegen']);
+        echo json_encode(['ok' => false, 'error' => 'Bitte 20–300 kg eingeben']);
         exit;
     }
     $stmt = $db->prepare("INSERT INTO gewicht (user_id, datum, kg) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE kg = VALUES(kg)");

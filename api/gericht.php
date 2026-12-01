@@ -133,8 +133,9 @@ if ($method === 'POST') {
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
 
-        $eingetragen = inTransaction($db, function() use ($si, $zutaten, $faktor, $g, $userId, $gerichtId, $datum) {
-            $n = 0;
+        // ids der neuen Einträge zurückgeben (für „Rückgängig“ auf Erfassen)
+        $ids = inTransaction($db, function() use ($db, $si, $zutaten, $faktor, $g, $userId, $gerichtId, $datum) {
+            $ids = [];
             foreach ($zutaten as $z) {
                 $menge   = round($z['menge_g'] * $faktor, 1);
                 $f       = $menge / 100;
@@ -146,11 +147,11 @@ if ($method === 'POST') {
                 $name    = $g['name'] . ': ' . $z['name'];
                 $si->bind_param('iiisddddds', $userId, $pid, $gerichtId, $name, $menge, $kcal, $eiweiss, $fett, $kh, $datum);
                 execOrThrow($si);
-                $n++;
+                $ids[] = $db->insert_id;
             }
-            return $n;
+            return $ids;
         });
-        echo json_encode(['ok'=>true, 'eingetragen'=>$eingetragen]);
+        echo json_encode(['ok'=>true, 'eingetragen'=>count($ids), 'ids'=>$ids]);
         exit;
     }
 

@@ -6,28 +6,41 @@
  * Männer:  BMR = 10 * kg + 6.25 * cm - 5 * Alter + 5
  * Frauen:  BMR = 10 * kg + 6.25 * cm - 5 * Alter - 161
  */
-function berechneTdee(?array $profil, ?float $kg): ?int {
+/** Aktivitätsfaktoren (PAL) mit Anzeigenamen. */
+const AKTIVITAET_FAKTOREN = [
+    'sitzend'    => [1.2,   'sitzend'],
+    'leicht'     => [1.375, 'leicht aktiv'],
+    'moderat'    => [1.55,  'moderat aktiv'],
+    'aktiv'      => [1.725, 'aktiv'],
+    'sehr_aktiv' => [1.9,   'sehr aktiv'],
+    // Für Smartwatch-Tracker: nur Grundumsatz, Aktivität wird separat
+    // über das Aktivitäts-Log addiert (keine Doppelzählung)
+    'tracking'   => [1.0,   'Uhr/Tracking'],
+];
+
+/** Profil-Aktivität als gültiger Schlüssel (unbekannt → moderat). */
+function aktivitaetKey(?array $profil): string {
+    $a = $profil['aktivitaet'] ?? 'moderat';
+    return isset(AKTIVITAET_FAKTOREN[$a]) ? $a : 'moderat';
+}
+
+/** BMR, Faktor und TDEE einzeln – null ohne Profil oder Gewicht. */
+function bmrDetails(?array $profil, ?float $kg): ?array {
     if (!$profil || !$kg) return null;
 
     $alter = date('Y') - ($profil['geburtsjahr'] ?? 1990);
     $cm    = (int)($profil['groesse_cm'] ?? 175);
 
-    $bmr = (10 * $kg) + (6.25 * $cm) - (5 * $alter)
-         + (($profil['geschlecht'] ?? 'm') === 'w' ? -161 : 5);
+    $bmr = (int)round((10 * $kg) + (6.25 * $cm) - (5 * $alter)
+         + (($profil['geschlecht'] ?? 'm') === 'w' ? -161 : 5));
+    $key = aktivitaetKey($profil);
+    $f   = AKTIVITAET_FAKTOREN[$key][0];
 
-    $faktoren = [
-        'sitzend'    => 1.2,
-        'leicht'     => 1.375,
-        'moderat'    => 1.55,
-        'aktiv'      => 1.725,
-        'sehr_aktiv' => 1.9,
-        // Für Smartwatch-Tracker: nur Grundumsatz, Aktivität wird separat
-        // über das Aktivitäts-Log addiert (keine Doppelzählung)
-        'tracking'   => 1.0,
-    ];
-    $f = $faktoren[$profil['aktivitaet'] ?? 'moderat'] ?? 1.55;
+    return ['bmr' => $bmr, 'faktor' => $f, 'tdee' => (int)round($bmr * $f), 'aktivitaet' => $key];
+}
 
-    return (int)round($bmr * $f);
+function berechneTdee(?array $profil, ?float $kg): ?int {
+    return bmrDetails($profil, $kg)['tdee'] ?? null;
 }
 
 /**

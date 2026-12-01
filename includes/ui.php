@@ -110,13 +110,65 @@ function entrySourceLabel(string $cls): string {
 }
 
 /**
+ * Gewicht für die Zielrechnung am $datum: Trendwert (EWMA über die gesamte
+ * Historie, siehe gewichtsTrend()) der letzten Wiegung an/vor dem Tag.
+ * $trend aufsteigend; $i merkt die Position für fortlaufende Aufrufe.
+ * @return array{0:?float,1:?string} [kg (0,1 gerundet), Datum der Wiegung]
+ */
+function trendKgAm(array $trend, string $datum, int &$i = 0): array {
+    while ($i < count($trend) && $trend[$i]['datum'] <= $datum) $i++;
+    return $i ? [round($trend[$i - 1]['trend'], 1), $trend[$i - 1]['datum']] : [null, null];
+}
+
+/**
+ * Die eine Zielrechnung: manuelles Tagesziel hat Vorrang, sonst
+ * TDEE(Trendgewicht) − Defizit (min. 1200), sonst TAGESZIEL_KCAL;
+ * Aktivitätskalorien kommen obendrauf.
+ */
+function zielRechnung(array $profil, ?float $kg, ?string $kgDatum, ?int $manuell, int $aktiv): array {
+    $b       = bmrDetails($profil ?: null, $kg);
+    $key     = aktivitaetKey($profil);
+    $defizit = (int)($profil['defizit_kcal'] ?? 500);
+    $untergrenze = false;
+    if ($manuell !== null)  $basis = $manuell;
+    elseif ($b) {           $basis = max(1200, $b['tdee'] - $defizit);
+                            $untergrenze = $b['tdee'] - $defizit < 1200; }
+    else                    $basis = TAGESZIEL_KCAL;
+    return [
+        'kg'              => $kg,
+        'kgDatum'         => $kgDatum,
+        'bmr'             => $b['bmr'] ?? null,
+        'aktivitaet'      => $key,
+        'aktivitaetLabel' => AKTIVITAET_FAKTOREN[$key][1],
+        'faktor'          => AKTIVITAET_FAKTOREN[$key][0],
+        'tdee'            => $b['tdee'] ?? null,
+        'defizit'         => $defizit,
+        'manuell'         => $manuell,
+        'untergrenze'     => $untergrenze,
+        'standard'        => !$b && $manuell === null,
+        'basis'           => $basis,
+        'aktiv'           => $aktiv,
+        'ziel'            => $basis + $aktiv,
+    ];
+}
+
+/** Aufschlüsselung des Tagesziels für $datum (Y-m-d) – eine Quelle für alle Seiten. */
+function tagesZielDetails(mysqli $db, int $userId, array $profil, string $datum): array {
+    $st = $db->prepare("SELECT
+        (SELECT kcal_ziel FROM tagesziele WHERE user_id = ? AND datum = ? LIMIT 1) AS manuell,
+        (SELECT COALESCE(SUM(kcal), 0) FROM aktivitaet_log WHERE user_id = ? AND datum = ?) AS aktiv");
+    $st->bind_param('isis', $userId, $datum, $userId, $datum);
+    $st->execute();
+    $r = $st->get_result()->fetch_assoc();
+    [$kg, $kgDatum] = trendKgAm(gewichtsTrend($db, $userId), $datum);
+    return zielRechnung($profil, $kg, $kgDatum,
+                        $r['manuell'] !== null ? (int)$r['manuell'] : null, (int)round($r['aktiv']));
+}
+
+/**
  * Tageswerte (Summen, Aktivität, Gewicht, Ziel) für einen Datumsbereich.
- *
- * Ziel-Logik wie auf „Heute“ (index.php): ein manuelles Tagesziel aus
- * `tagesziele` hat Vorrang, sonst TDEE(Gewicht des Tages) − Defizit
- * (min. 1200), sonst TAGESZIEL_KCAL. Aktivitätskalorien werden addiert.
- * Gewicht des Tages = letzte Messung an/vor dem Tag; vor der ersten Messung
- * die erste Messung.
+ * Ziel je Tag über zielRechnung() mit dem Trendgewicht des Tages – dieselbe
+ * Rechnung wie tagesZielDetails(). Vor der ersten Wiegung: kein Gewicht.
  *
  * @return array<string,array> nach Datum (Y-m-d) aufsteigend
  */
@@ -144,31 +196,17 @@ function ladeTageswerte(mysqli $db, int $userId, array $profil, string $von, str
         WHERE user_id = ? AND datum BETWEEN ? AND ?",
         'iss', $userId, $von, $bis), 'kcal_ziel', 'datum');
 
-    $gewichte = $q("SELECT datum, kg FROM gewicht WHERE user_id = ? AND datum <= ?
-                    ORDER BY datum, id", 'is', $userId, $bis);
-
-    $defizit = (int)($profil['defizit_kcal'] ?? 500);
-    $kg      = $gewichte ? (float)$gewichte[0]['kg'] : null;
-    $gi      = 0;
-    $out     = [];
+    $trend = gewichtsTrend($db, $userId);
+    $gi    = 0;
+    $out   = [];
     for ($d = new DateTime($von), $end = new DateTime($bis); $d <= $end; $d->modify('+1 day')) {
         $datum = $d->format('Y-m-d');
-        while ($gi < count($gewichte) && $gewichte[$gi]['datum'] <= $datum) {
-            $kg = (float)$gewichte[$gi]['kg'];
-            $gi++;
-        }
-        $tdee = berechneTdee($profil ?: null, $kg);
-        if (isset($manuell[$datum])) {
-            $basis = (int)$manuell[$datum];
-        } elseif ($tdee) {
-            $basis = max(1200, $tdee - $defizit);
-        } else {
-            $basis = TAGESZIEL_KCAL;
-        }
-        $s       = $summen[$datum] ?? null;
-        $akt     = (float)($aktiv[$datum] ?? 0);
-        $kcal    = (float)($s['kcal'] ?? 0);
-        $ziel    = $basis + $akt;
+        [$kg, $kgDatum] = trendKgAm($trend, $datum, $gi);
+        $akt  = (int)round($aktiv[$datum] ?? 0);
+        $z    = zielRechnung($profil, $kg, $kgDatum,
+                             isset($manuell[$datum]) ? (int)$manuell[$datum] : null, $akt);
+        $s    = $summen[$datum] ?? null;
+        $kcal = (float)($s['kcal'] ?? 0);
         $out[$datum] = [
             'datum'     => $datum,
             'kcal'      => $kcal,
@@ -178,9 +216,9 @@ function ladeTageswerte(mysqli $db, int $userId, array $profil, string $von, str
             'anzahl'    => (int)($s['anzahl'] ?? 0),
             'aktivKcal' => $akt,
             'kg'        => $kg,
-            'basisZiel' => $basis,
-            'ziel'      => $ziel,
-            'uebrig'    => $ziel - $kcal,
+            'basisZiel' => $z['basis'],
+            'ziel'      => $z['ziel'],
+            'uebrig'    => $z['ziel'] - $kcal,
             'leer'      => !$s,
         ];
     }
@@ -245,16 +283,16 @@ function renderTagSwitch(string $datum): void {
     $h = date('Y-m-d');
     $m = date('Y-m-d', strtotime('+1 day'));
     $tag = $datum === $h ? 'heute' : ($datum === $m ? 'morgen' : 'datum');
-    // ohne $label (nachzutragender Tag) steht nur das Datum im Knopf
+    // ohne $label steht nur das Datum im Knopf; „Nachtragen“ ohne Datum (steht im Hinweis darunter)
     $btn = function (string $t, string $d, string $label, string $icon, string $hint) use ($tag) {
-        $kurz = wochentagKurz($d) . ' ' . date('j.', strtotime($d));
+        $kurz = $t === 'datum' ? '' : wochentagKurz($d) . ' ' . date('j.', strtotime($d));
         printf('<button type="button" role="tab" data-tag="%s" data-datum="%s" data-hint="%s" class="%s">%s%s</button>',
             $t, $d, htmlspecialchars($hint), $t === $tag ? 'active' : '',
-            $icon ? '<i class="bi ' . $icon . '"></i> ' : '', $label ? $label . ' <small>' . $kurz . '</small>' : $kurz);
+            $icon ? '<i class="bi ' . $icon . '"></i> ' : '', $label ? $label . ($kurz ? ' <small>' . $kurz . '</small>' : '') : $kurz);
     };
 ?>
 <div class="seg tag-seg" id="tagSeg" data-tag="<?= $tag ?>" role="tablist" aria-label="Eintragen für">
-    <?php if ($tag === 'datum') $btn('datum', $datum, '', 'bi-clock-history', 'Wird für <b>' . datumLang($datum) . '</b> nachgetragen.'); ?>
+    <?php if ($tag === 'datum') $btn('datum', $datum, 'Nachtragen', '', 'Wird für <b>' . datumLang($datum) . '</b> nachgetragen.'); ?>
     <?php $btn('heute', $h, 'Heute', '', ''); ?>
     <?php $btn('morgen', $m, 'Morgen', 'bi-calendar-plus', 'Wird für <b>' . datumLang($m) . '</b> vorgeplant und zählt erst morgen.'); ?>
 </div>

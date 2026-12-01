@@ -173,7 +173,7 @@ $actEndpoints = [
     [
         'method' => 'POST',
         'path'   => 'activity.php',
-        'desc'   => 'Schritte eintragen – der Server rechnet kcal = Schritte × Schrittlänge (m) × 0,00057 × Gewicht und ersetzt den Schritte-Eintrag des Tages. Schrittlänge aus den Einstellungen (leer = Körpergröße × 0,415 bzw. 0,413), Gewicht = letzte Messung an/vor dem Tag. Darf beliebig oft mit dem aktuellen Tagesstand aufgerufen werden. Die Antwort enthält die Tagesbilanz wie auf „Heute“: aktiv_gesamt, gegessen, ziel und uebrig (kcal).',
+        'desc'   => 'Schritte eintragen – der Server rechnet kcal = Schritte × Schrittlänge (m) × 0,00057 × Gewicht und ersetzt den Schritte-Eintrag des Tages. Schrittlänge aus den Einstellungen (leer = Körpergröße × 0,415 bzw. 0,413), Gewicht = Trendgewicht (geglättet) an/vor dem Tag. Darf beliebig oft mit dem aktuellen Tagesstand aufgerufen werden. Die Antwort enthält die Tagesbilanz wie auf „Heute“: aktiv_gesamt, gegessen, ziel und uebrig (kcal).',
         'params' => [
             'schritte'    => 'Schritte des Tages gesamt (0–200000; 0 entfernt den Eintrag)',
             'datum'       => 'Optional, YYYY-MM-DD (Standard: heute)',

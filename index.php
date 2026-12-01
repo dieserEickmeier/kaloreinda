@@ -17,38 +17,19 @@ $db     = db();
 $tag      = gueltigesDatum($_GET['datum'] ?? '') && $_GET['datum'] <= $morgen ? $_GET['datum'] : $heute;
 $istHeute = $tag === $heute;
 
-// ─── Query 1: Profil + letztes Gewicht + Tagesziel + Aktivität (1 Query) ─────
-$stmt = $db->prepare("
-    SELECT
-        p.*,
-        (SELECT kg   FROM gewicht       WHERE user_id = ? AND datum <= ? ORDER BY datum DESC, id DESC LIMIT 1) AS aktuelles_kg,
-        (SELECT kcal_ziel FROM tagesziele WHERE user_id = ? AND datum = ? LIMIT 1)              AS manuelles_ziel,
-        (SELECT COALESCE(SUM(kcal),0) FROM aktivitaet_log WHERE user_id = ? AND datum = ?)     AS aktiv_kcal
-    FROM (SELECT 1) AS dummy
-    LEFT JOIN profil p ON p.user_id = ?
-    LIMIT 1
-");
-$stmt->bind_param('isisisi', $userId, $tag, $userId, $tag, $userId, $tag, $userId);
+// ─── Profil + Tagesziel (tagesZielDetails: dieselbe Rechnung wie überall) ────
+$stmt = $db->prepare("SELECT * FROM profil WHERE user_id = ? LIMIT 1");
+$stmt->bind_param('i', $userId);
 $stmt->execute();
-$row = $stmt->get_result()->fetch_assoc();
+$profil = $stmt->get_result()->fetch_assoc() ?: [];   // neuer User: leeres Profil
 
-// LEFT JOIN: Gewicht, Tagesziel und Aktivität kommen auch ohne Profil-Eintrag
-// (neuer User); p.id ist dann NULL → Profil als leer behandeln.
-$profil           = $row['id'] !== null ? $row : [];
-$aktuellesGewicht = $row['aktuelles_kg'] !== null ? (float)$row['aktuelles_kg'] : null;
-$manuellesZiel    = $row['manuelles_ziel'] !== null ? (int)$row['manuelles_ziel'] : null;
-$aktivKcal        = (int)$row['aktiv_kcal'];
-
-// ─── Grundumsatz & Ziel ───────────────────────────────────────────────────────
-$grundumsatzKcal = berechneTdee($profil, $aktuellesGewicht);
-$defizit         = (int)($profil['defizit_kcal'] ?? 500);
-
-if ($grundumsatzKcal && !$manuellesZiel) {
-    $ziel = max(1200, $grundumsatzKcal - $defizit);
-} else {
-    $ziel = $manuellesZiel ?? TAGESZIEL_KCAL;
-}
-$zielMitAktiv = $ziel + $aktivKcal;
+$zd               = tagesZielDetails($db, $userId, $profil, $tag);
+$aktuellesGewicht = $zd['kg'];        // Trendgewicht am Tag
+$aktivKcal        = $zd['aktiv'];
+$ziel             = $zd['basis'];
+// Weder Profil-Berechnung noch eigenes Ziel (z. B. vor dem ersten Wiegen): Standardwert
+$standardZiel     = $zd['standard'];
+$zielMitAktiv     = $zd['ziel'];
 
 // ─── Query 2: Einträge des Tages ──────────────────────────────────────────────
 $stmt = $db->prepare("SELECT e.id, e.name, e.menge_g, e.kcal, e.eiweiss, e.fett, e.kh, e.gericht_id, e.produkt_id, e.erstellt_am, p.quelle FROM eintraege e LEFT JOIN produkte p ON p.id = e.produkt_id WHERE e.datum = ? AND e.user_id = ? ORDER BY e.erstellt_am DESC, e.id DESC");
@@ -126,7 +107,7 @@ $stmt->execute();
 $aktivNamen = array_unique(array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'bezeichnung'));
 
 // ─── Hero-Balken: gegessen / Rest / Aktiv-Bonus / drüber ──────────────────────
-$basisZiel = $zielMitAktiv - $aktivKcal;
+$basisZiel = $ziel;
 $pbTotal   = max(1, $zielMitAktiv, $sumKcal);
 $pbEaten   = min($sumKcal, $zielMitAktiv) / $pbTotal * 100;
 $pbRest    = max(0, $basisZiel - $sumKcal) / $pbTotal * 100;
@@ -166,6 +147,12 @@ $planRest  = $planZiel - $planKcal;
 $gestern = date('Y-m-d', strtotime('-1 day'));
 $titel   = $istHeute ? 'Heute' : ($tag === $gestern ? 'Gestern' : ($tag === $morgen ? 'Morgen' : explode(',', datumLang($tag))[0]));
 $datumLang = datumLang($tag);
+// Unter einem Wochentag als Titel nur noch das Datum („Samstag“ / „3. Oktober“)
+$untertitel = $titel === explode(',', $datumLang)[0] ? trim(explode(',', $datumLang)[1]) : $datumLang;
+if (date('Y', strtotime($tag)) !== date('Y')) {   // ältere Tage mit Jahreszahl
+    $datumLang  .= ' ' . date('Y', strtotime($tag));
+    $untertitel .= ' ' . date('Y', strtotime($tag));
+}
 
 renderHeader('Heute', 'home');
 
@@ -201,10 +188,10 @@ function zeitZelle(string $ts): string {
 ?>
 
 <?php renderPageHeader($titel,
-    ($istHeute ? '' : '<a href="/index.php" class="icon-btn" aria-label="Zurück zu heute"><i class="bi bi-arrow-counterclockwise"></i></a>')
+    ($istHeute ? '' : '<a href="/index.php" class="icon-btn hdr-today" aria-label="Zurück zu heute">Heute</a>')
   . '<label class="icon-btn date-pick" aria-label="Tag wählen"><i class="bi bi-calendar3"></i>'
-  . '<input type="date" id="tagWahl" value="' . $tag . '" max="' . $morgen . '"></label>',
-    $datumLang); ?>
+  . '<input type="date" id="tagWahl" aria-label="Tag wählen" value="' . $tag . '" max="' . $morgen . '"></label>',
+    $untertitel); ?>
 
 <!-- ── Tagesauswahl ────────────────────────────────────────────── -->
 <nav class="week-strip" id="weekStrip" aria-label="Tag wählen">
@@ -223,8 +210,25 @@ function zeitZelle(string $ts): string {
     <?php endforeach; ?>
 </nav>
 
+<?php
+// Welche Kacheln dieser Tag braucht: vergangene Tage ohne Einträge gelten als
+// „nicht erfasst“, künftige zeigen Makros erst mit Einträgen
+$leer        = empty($zeitleiste);
+$zukunft     = $tag > $heute;
+$nichtErfasst = $leer && $tag < $heute;
+$mitMakros   = $zeigeMakros && $zielMitAktiv > 0 && !($leer && !$istHeute);
+$mitAktiv    = !($leer && !$istHeute);
+$mitGewicht  = $gewTrend && !$zukunft;
+?>
 <!-- ── Hero: übrig ─────────────────────────────────────────────── -->
 <section class="hero" id="kcalRingWrap" data-aktiv-kcal="<?= $aktivKcal ?>" data-datum="<?= $tag ?>">
+    <?php if ($nichtErfasst): ?>
+    <div class="big-label">Nicht erfasst</div>
+    <div class="pleg pleg--na">
+        <span>Keine Einträge</span>
+        <span>Ziel <b class="num"><?= fmtZahl($basisZiel) ?></b><?= $standardZiel ? ' · Standardwert' : '' ?></span>
+    </div>
+    <?php else: ?>
     <div class="big-label"><?= $rest < 0 ? 'Über dem Ziel' : ($tag < $heute ? 'Übrig' : 'Noch übrig') ?></div>
     <div class="big-num<?= $rest < 0 ? ' over' : '' ?>"><?= fmtZahl(abs($rest)) ?><span>kcal</span></div>
     <div class="pbar" role="img" aria-label="<?= fmtZahl($sumKcal) ?> von <?= fmtZahl($zielMitAktiv) ?> kcal gegessen">
@@ -235,59 +239,76 @@ function zeitZelle(string $ts): string {
     </div>
     <div class="pleg">
         <span><b class="num"><?= fmtZahl($sumKcal) ?></b> gegessen</span>
-        <span>Ziel <b class="num"><?= fmtZahl($basisZiel) ?></b><?php if ($aktivKcal > 0): ?> + <b class="acc num"><?= fmtZahl($aktivKcal) ?></b> aktiv<?php endif; ?></span>
+        <span>Ziel <b class="num"><?= fmtZahl($basisZiel) ?></b><?php if ($aktivKcal > 0): ?> + <b class="acc num"><?= fmtZahl($aktivKcal) ?></b> aktiv<?php elseif ($zukunft): ?> + Aktivität<?php endif; ?><?= $standardZiel ? ' · Standardwert' : '' ?></span>
     </div>
+    <?php endif; ?>
 </section>
 
-<!-- ── Bento: Makros, Aktivität, Gewicht ───────────────────────── -->
-<section class="bento" id="makroCard">
-    <?php if ($zeigeMakros && $zielMitAktiv > 0):
-        $makroItems = [
-            ['label' => 'Eiweiß',        'ist' => $sumEiweiss, 'ziel' => $zielEiweiss, 'c' => 'c-prot'],
-            ['label' => 'Kohlenhydrate', 'ist' => $sumKh,      'ziel' => $zielKh,      'c' => 'c-carb'],
-            ['label' => 'Fett',          'ist' => $sumFett,    'ziel' => $zielFett,    'c' => 'c-fat'],
-        ];
-        foreach ($makroItems as $i => $m):
-            $pct  = $m['ziel'] > 0 ? round($m['ist'] / $m['ziel'] * 100) : 0;
-            $over = $m['ist'] > $m['ziel'];
+<?php if ($mitMakros):
+    // Eiweiß und Kohlenhydrate sind Mindestwerte, Fett eine Obergrenze (DGE)
+    $makroItems = [
+        ['label' => 'Eiweiß',        'ist' => $sumEiweiss, 'ziel' => $zielEiweiss, 'c' => 'c-prot'],
+        ['label' => 'Kohlenhydrate', 'ist' => $sumKh,      'ziel' => $zielKh,      'c' => 'c-carb'],
+        ['label' => 'Fett',          'ist' => $sumFett,    'ziel' => $zielFett,    'c' => 'c-fat', 'max' => true],
+    ];
+?>
+<!-- ── Makros: drei nebeneinander ──────────────────────────────── -->
+<section class="bento bento--3" id="makroCard">
+    <?php foreach ($makroItems as $i => $m):
+        $ist  = round($m['ist']);
+        $pct  = $m['ziel'] > 0 ? round($m['ist'] / $m['ziel'] * 100) : 0;
+        $over = !empty($m['max']) && $ist > $m['ziel'];
+        $diff = abs($m['ziel'] - $ist);
+        $restTxt = !empty($m['max'])
+              ? ($over ? fmtZahl($diff) . ' g drüber' : fmtZahl($diff) . ' g frei')
+              : ($ist >= $m['ziel'] ? 'Ziel erreicht' : 'noch ' . fmtZahl($diff) . ' g');
     ?>
-    <div class="tile <?= $over ? 'c-danger' : $m['c'] ?>">
-        <div class="tile__label"><span><?= $m['label'] ?></span><span class="num"><?= $pct ?>%</span>
-            <?php if ($i === 0): ?>
-            <span class="kt-info-card-wrap" style="position:static;"><button class="kt-info-btn" type="button" aria-label="Info zu Makrozielen"><i class="bi bi-info-circle"></i></button><span class="kt-tooltip" style="left:0;right:auto;">Ziele nach <strong>DGE-Empfehlung</strong>: Eiweiß 0,8&nbsp;g/kg&nbsp;KG · Fett max. 30% · Kohlenhydrate &gt;50% der Energie. <a href="https://www.dge.de/wissenschaft/referenzwerte/" target="_blank" rel="noopener">dge.de →</a></span></span>
-            <?php endif; ?>
-        </div>
-        <span class="tile__val<?= $over ? ' fg-c' : '' ?>"><?= round($m['ist']) ?><small>/<?= $m['ziel'] ?> g</small></span>
-        <div class="tile__bar"><i class="bg-c" style="width:<?= min(100, $pct) ?>%"></i></div>
+    <div class="tile tile--macro <?= $over ? 'c-danger' : $m['c'] ?>">
+        <div class="tile__label"><span><?= $m['label'] ?></span><?php if ($i === 0): ?>
+            <span class="kt-info-card-wrap" style="position:static;"><button class="kt-info-btn" type="button" aria-label="Info zu Makrozielen"><i class="bi bi-info-circle"></i></button><span class="kt-tooltip" style="left:0;right:auto;">Ziele nach <strong>DGE-Empfehlung</strong>: Eiweiß mindestens <?= $zielEiweiss ?>&nbsp;g (0,8&nbsp;g je kg Körpergewicht), Kohlenhydrate mindestens <?= $zielKh ?>&nbsp;g (über 50&nbsp;% der Energie), Fett höchstens <?= $zielFett ?>&nbsp;g (30&nbsp;% der Energie). <a href="https://www.dge.de/wissenschaft/referenzwerte/" target="_blank" rel="noopener">dge.de →</a></span></span>
+            <?php endif; ?></div>
+        <span class="tile__val<?= $over ? ' fg-c' : '' ?>"><?= $ist ?><small>/<?= $m['ziel'] ?> g</small></span>
+        <div class="tile__bar" role="img" aria-label="<?= $pct ?> %"><i class="bg-c" style="width:<?= min(100, $pct) ?>%"></i></div>
+        <div class="tile__sub<?= $over ? ' fg-c' : '' ?>"><?= $restTxt ?></div>
     </div>
-    <?php endforeach; endif; ?>
+    <?php endforeach; ?>
+</section>
+<?php endif; ?>
 
-    <a href="/profil.php#aktivitaet" class="tile tile--link">
+<?php if ($mitAktiv || $mitGewicht || !$zeigeMakros): ?>
+<!-- ── Aktivität und Gewicht nebeneinander ─────────────────────── -->
+<section class="bento<?= $mitMakros ? ' bento--follow' : '' ?>">
+    <?php if ($mitAktiv): ?>
+    <a href="/profil.php<?= $istHeute ? '' : '?datum=' . $tag ?>#aktivitaet" class="tile tile--link<?= $mitGewicht ? '' : ' tile--wide' ?>">
         <div class="tile__label"><span>Aktivität</span><i class="bi bi-fire text-accent"></i></div>
+        <?php if ($zukunft): ?>
+        <span class="tile__val">–</span>
+        <div class="tile__sub">kommt am Tag dazu</div>
+        <?php else: ?>
         <span class="tile__val"><?= fmtZahl($aktivKcal) ?><small> kcal</small></span>
-        <div class="tile__sub text-truncate"><?= $aktivNamen ? htmlspecialchars(implode(' · ', $aktivNamen)) : ($istHeute ? 'Noch keine heute' : 'Keine') ?></div>
+        <?php if ($aktivNamen): ?><div class="tile__sub text-truncate"><?= htmlspecialchars(implode(' · ', $aktivNamen)) ?></div><?php endif; ?>
+        <?php endif; ?>
     </a>
+    <?php endif; ?>
 
-    <?php if ($gewTrend):
+    <?php if ($mitGewicht):
         $gTrendAkt = end($gewTrend);
         $gDelta    = count($gewTrend) > 1 ? $gTrendAkt - $gewTrend[0] : 0;
     ?>
-    <a href="/profil.php" class="tile tile--wide tile--link" style="display:flex;align-items:center;gap:.75rem;">
-        <div style="flex:1;min-width:0;">
-            <div class="tile__label"><span>Gewicht · 30 Tage</span></div>
-            <span class="tile__val"><?= number_format($gTrendAkt, 1, ',', '') ?><small> kg</small>
-                <?php if (abs($gDelta) >= 0.05): ?>
-                <small class="<?= $gDelta < 0 ? 'text-accent' : '' ?>" style="font-weight:600;"><?= $gDelta < 0 ? '▼' : '▲' ?> <?= number_format(abs($gDelta), 1, ',', '') ?></small>
-                <?php endif; ?>
-            </span>
-        </div>
+    <a href="/profil.php" class="tile tile--link<?= $mitAktiv ? '' : ' tile--wide' ?>">
+        <div class="tile__label"><span>Gewicht · 30 Tage</span></div>
+        <span class="tile__val"><?= number_format($gTrendAkt, 1, ',', '') ?><small> kg</small>
+            <?php if (abs($gDelta) >= 0.05): ?>
+            <small class="<?= $gDelta < 0 ? 'text-accent' : '' ?>" style="font-weight:600;"><?= $gDelta < 0 ? '▼' : '▲' ?> <?= number_format(abs($gDelta), 1, ',', '') ?></small>
+            <?php endif; ?>
+        </span>
         <?php if (count($gewTrend) > 1): ?>
-        <svg width="120" height="40" viewBox="0 0 120 40" aria-hidden="true" style="flex-shrink:0;">
-            <polyline points="<?= sparklinePoints($gewTrend, 120, 40, 3, $kgMin, $kgMax) ?>" fill="none" style="stroke:var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <svg class="tile__spark" viewBox="0 0 120 24" preserveAspectRatio="none" aria-hidden="true">
+            <polyline points="<?= sparklinePoints($gewTrend, 120, 24, 2, $kgMin, $kgMax) ?>" fill="none" style="stroke:var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
         </svg>
         <?php endif; ?>
     </a>
-    <?php elseif (!$zeigeMakros): ?>
+    <?php elseif (!$zeigeMakros && !$zukunft): ?>
     <a href="/profil.php" class="tile tile--link">
         <div class="tile__label"><span>Gewicht</span></div>
         <span class="tile__val">–</span>
@@ -295,24 +316,27 @@ function zeitZelle(string $ts): string {
     </a>
     <?php endif; ?>
 </section>
+<?php endif; ?>
 
 <!-- ── Einträge als Zeitleiste ─────────────────────────────────── -->
 <?php $hatEintraege = !empty($zeitleiste); ?>
-<?php if (!$hatEintraege): ?>
+<?php if (!$hatEintraege && !$istHeute): ?>
+<a href="<?= erfassenLink($tag) ?>" class="plan-cta plan-cta--empty">
+    <i class="bi <?= $zukunft ? 'bi-calendar-plus' : 'bi-clock-history' ?>"></i>
+    <span><b><?= $zukunft ? 'Für morgen eintragen' : 'Nachtragen' ?></b><small><?= $zukunft ? 'Noch nichts geplant' : 'Noch nichts erfasst für den ' . trim(explode(',', $datumLang)[1]) ?></small></span>
+    <i class="bi bi-chevron-right"></i>
+</a>
+<?php elseif (!$hatEintraege): ?>
 <div class="empty-state">
     <i class="bi bi-egg-fried"></i>
-    <?php if ($istHeute): ?>
     <p>Noch nichts geloggt.</p>
     <div class="btn-row">
         <button type="button" class="scan-btn" onclick="zxingStart()"><i class="bi bi-upc-scan"></i>Scannen</button>
         <a href="/log.php?focus=search" class="scan-btn secondary"><i class="bi bi-search"></i>Suchen</a>
     </div>
-    <?php else: ?>
-    <p><?= $tag > $heute ? 'Für morgen noch nichts geplant.' : 'An diesem Tag nichts geloggt.' ?></p>
-    <?php endif; ?>
 </div>
 <?php else: ?>
-<div class="section-label"><span>Einträge</span><b class="num"><?= count($zeitleiste) ?> · <?= fmtZahl($sumKcal) ?> kcal</b></div>
+<div class="section-label section-label--tl"><span>Einträge</span><b class="num"><?= fmtZahl($sumKcal) ?> kcal</b></div>
 <div class="timeline">
 <?php foreach ($zeitleiste as $item): ?>
 
@@ -322,11 +346,11 @@ function zeitZelle(string $ts): string {
         $name = preg_replace('/:.*$/', '', $gE[0]['name']); // Name vor dem ":"
     ?>
     <div class="group-entry" id="gericht-group-<?= $gid ?>">
-        <div class="tl-item" onclick="toggleGroup('g<?= $gid ?>')" role="button" aria-expanded="false" aria-controls="subs-g<?= $gid ?>">
+        <div class="tl-item" onclick="toggleGroup('g<?= $gid ?>')" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" aria-expanded="false" aria-controls="subs-g<?= $gid ?>">
             <span class="tl-time"><?= zeitZelle($item['zeit']) ?></span>
             <span class="tl-dot src-dish"></span>
             <div class="tl-text"><span class="tl-name"><?= htmlspecialchars($name) ?></span><span class="tl-meta">Gericht · <?= count($gE) ?> Zutaten</span></div>
-            <span class="tl-kcal num"><?= round(array_sum(array_column($gE, 'kcal'))) ?></span>
+            <span class="tl-kcal num"><?= fmtZahl(array_sum(array_column($gE, 'kcal'))) ?></span>
             <i class="bi bi-chevron-down tl-chev" id="chevron-g<?= $gid ?>"></i>
         </div>
         <div class="tl-sub" id="subs-g<?= $gid ?>" style="display:none;">
@@ -334,7 +358,7 @@ function zeitZelle(string $ts): string {
             <div class="swipe-entry single-action" id="entry-<?= $e['id'] ?>">
                 <div class="swipe-entry__content">
                     <div class="tl-text"><span class="tl-name"><?= htmlspecialchars(preg_replace('/^[^:]+:\s*/', '', $e['name'])) ?></span><span class="tl-meta"><?= fmtMenge($e['menge_g']) ?> g</span></div>
-                    <span class="tl-kcal num"><?= round($e['kcal']) ?></span>
+                    <span class="tl-kcal num"><?= fmtZahl($e['kcal']) ?></span>
                 </div>
                 <?= swipeActions($e, false) ?>
             </div>
@@ -347,11 +371,11 @@ function zeitZelle(string $ts): string {
         $cls = entrySourceClass(null, $g['quelle'] ?? null, $g['produkt_id'] === null ? null : (int)$g['produkt_id']);
     ?>
     <div class="group-entry" id="group-<?= $idx ?>">
-        <div class="tl-item" onclick="toggleGroup(<?= $idx ?>)" role="button" aria-expanded="false" aria-controls="subs-<?= $idx ?>">
+        <div class="tl-item" onclick="toggleGroup(<?= $idx ?>)" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" aria-expanded="false" aria-controls="subs-<?= $idx ?>">
             <span class="tl-time"><?= zeitZelle($item['zeit']) ?></span>
             <span class="tl-dot <?= $cls ?>"></span>
             <div class="tl-text"><span class="tl-name"><?= htmlspecialchars($g['name']) ?></span><span class="tl-meta"><?= fmtMenge($g['menge_g']) ?> g · <?= count($g['sub']) ?>×</span></div>
-            <span class="tl-kcal num"><?= round($g['kcal']) ?></span>
+            <span class="tl-kcal num"><?= fmtZahl($g['kcal']) ?></span>
             <i class="bi bi-chevron-down tl-chev" id="chevron-<?= $idx ?>"></i>
         </div>
         <div class="tl-sub" id="subs-<?= $idx ?>" style="display:none;">
@@ -359,7 +383,7 @@ function zeitZelle(string $ts): string {
             <div class="swipe-entry" id="entry-<?= $e['id'] ?>">
                 <div class="swipe-entry__content" <?= editAttrs($e) ?>>
                     <div class="tl-text"><span class="tl-name"><?= fmtMenge($e['menge_g']) ?> g</span><span class="tl-meta"><?= zeitZelle($e['erstellt_am']) ?></span></div>
-                    <span class="tl-kcal num"><?= round($e['kcal']) ?></span>
+                    <span class="tl-kcal num"><?= fmtZahl($e['kcal']) ?></span>
                 </div>
                 <?= swipeActions($e) ?>
             </div>
@@ -380,7 +404,7 @@ function zeitZelle(string $ts): string {
             <span class="tl-time"><?= zeitZelle($e['erstellt_am']) ?></span>
             <span class="tl-dot <?= $cls ?>" title="<?= entrySourceLabel($cls) ?>"></span>
             <div class="tl-text"><span class="tl-name"><?= htmlspecialchars($e['name']) ?></span><span class="tl-meta"><?= $meta ?></span></div>
-            <span class="tl-kcal num"><?= round($e['kcal']) ?></span>
+            <span class="tl-kcal num"><?= fmtZahl($e['kcal']) ?></span>
         </div>
         <?= swipeActions($e, !$quick) ?>
     </div>
@@ -391,7 +415,7 @@ function zeitZelle(string $ts): string {
 <?php endif; ?>
 
 <!-- ── Anderer Tag: nachtragen bzw. für morgen eintragen ─────────── -->
-<?php if (!$istHeute): ?>
+<?php if (!$istHeute && $hatEintraege): ?>
 <a href="<?= erfassenLink($tag) ?>" class="plan-cta">
     <i class="bi <?= $tag > $heute ? 'bi-calendar-plus' : 'bi-clock-history' ?>"></i>
     <span><b><?= $tag > $heute ? 'Für morgen eintragen' : 'Nachtragen' ?></b><small>Einträge für <?= $datumLang ?></small></span>
@@ -399,13 +423,13 @@ function zeitZelle(string $ts): string {
 </a>
 
 <!-- ── Morgen: vorgeplante Einträge ────────────────────────────── -->
-<?php elseif (!$plan): ?>
+<?php elseif ($istHeute && !$plan): ?>
 <a href="/log.php?tag=morgen" class="plan-cta" id="morgen">
     <i class="bi bi-calendar-plus"></i>
-    <span><b>Morgen vorplanen</b><small>Schon heute für <?= datumLang($morgen) ?> eintragen</small></span>
+    <span><b>Morgen vorplanen</b><small>Schon heute für den <?= trim(explode(',', datumLang($morgen))[1]) ?></small></span>
     <i class="bi bi-chevron-right"></i>
 </a>
-<?php else:
+<?php elseif ($istHeute):
     $pTotal = max(1, $planZiel, $planKcal);
 ?>
 <section class="plan-card" id="morgen">
@@ -438,7 +462,7 @@ function zeitZelle(string $ts): string {
             <div class="swipe-entry__content" <?= $edit ? editAttrs($e) : '' ?>>
                 <span class="tl-dot <?= $cls ?>"></span>
                 <div class="tl-text"><span class="tl-name"><?= htmlspecialchars($name) ?></span><span class="tl-meta"><?= $meta ?></span></div>
-                <span class="tl-kcal num"><?= round(array_sum(array_column($g, 'kcal'))) ?></span>
+                <span class="tl-kcal num"><?= fmtZahl(array_sum(array_column($g, 'kcal'))) ?></span>
             </div>
             <div class="swipe-entry__actions">
                 <?php if ($edit): ?>

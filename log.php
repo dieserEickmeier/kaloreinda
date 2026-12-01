@@ -38,8 +38,33 @@ if (!$pickMode) {
 
 renderHeader('Erfassen', 'log');
 ?>
-<?php renderPageHeader($pickMode ? 'Zutat wählen' : 'Erfassen',
-    $pickMode ? '' : '<a href="/gerichte.php" data-tag-link class="icon-btn" aria-label="Gerichte verwalten"><i class="bi bi-journal-richtext"></i></a>'); ?>
+<?php renderPageHeader($pickMode ? 'Zutat wählen' : 'Erfassen'); ?>
+<?php if (!$pickMode): ?>
+<!-- Nach dem Buchen auf Erfassen bleiben (gebucht() in app.js) -->
+<script>document.body.dataset.bleiben = '1';</script>
+<?php endif; ?>
+<style>
+/* Seitenlokal: nur Layout, Farben aus den vorhandenen Tokens */
+#notFound .scan-btn { width: 100%; margin: 0 0 .5rem; }
+#portionSizeInput { font-size: 16px; }
+.einheit-feld { position: relative; }
+.einheit-feld .form-control { padding-right: 6.5rem; }
+.einheit-feld span {
+    position: absolute; right: .95rem; top: 50%; transform: translateY(-50%);
+    font-size: .85rem; color: var(--muted); pointer-events: none;
+}
+.danach-zeile { font-size: .85rem; color: var(--muted); text-align: center; margin: 0 0 1rem; }
+.danach-zeile b { color: var(--accent); font-weight: 600; }
+.danach-zeile b.over { color: var(--danger); }
+.sheet .pf-src { margin: 0 0 .6rem; }
+.sheet .pf-chips { margin-bottom: 1rem; }
+#fChipPortion { flex-basis: 100%; }
+.nur-anlegen { display: block; margin: .25rem auto 0; }
+.keine-treffer { padding: .8rem .85rem; }
+.keine-treffer .btn-row { display: flex; gap: .5rem; margin-top: .6rem; }
+.keine-treffer .scan-btn { margin: 0; flex: 1; width: auto; min-height: 2.75rem; padding: .6rem .5rem; font-size: .85rem; white-space: nowrap; }
+.ge-fehler { color: var(--danger); font-size: .85rem; margin: 0 0 .5rem; text-align: center; }
+</style>
 <?php if ($pickMode): ?>
 <div class="pick-banner">
     <span><i class="bi bi-journal-richtext text-accent me-1"></i> Zutat für Gericht auswählen</span>
@@ -50,17 +75,18 @@ renderHeader('Erfassen', 'log');
 <!-- ── Erfassen-Aktionen ───────────────────────────────────────── -->
 <div class="log-actions">
     <div class="action-row">
-        <button id="btnBarcodeEingeben" class="action-tile" type="button">
-            <i class="bi bi-keyboard"></i><span>Barcode<br>eingeben</span>
+        <!-- Reihenfolge nach Nutzung -->
+        <button id="ddSchnell" class="action-tile" type="button">
+            <i class="bi bi-plus-slash-minus" style="color:var(--quick);"></i><span>Schneller<br>Eintrag</span>
         </button>
         <button id="btnOcrScan" class="action-tile" type="button">
             <i class="bi bi-body-text"></i><span>Nährwerte<br>scannen</span>
         </button>
-        <button id="ddSchnell" class="action-tile" type="button">
-            <i class="bi bi-lightning-fill" style="color:var(--quick);"></i><span>Schneller<br>Eintrag</span>
-        </button>
         <button id="ddManuell" class="action-tile" type="button">
             <i class="bi bi-pencil-square"></i><span>Manuell<br>erfassen</span>
+        </button>
+        <button id="btnBarcodeEingeben" class="action-tile" type="button">
+            <i class="bi bi-keyboard"></i><span>Barcode<br>eingeben</span>
         </button>
     </div>
 </div>
@@ -90,15 +116,9 @@ renderHeader('Erfassen', 'log');
         <i class="bi bi-search"></i>
         <input type="search" id="searchInput" placeholder="Lebensmittel &amp; Gerichte suchen…"
                autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Suchen">
-        <span class="kt-info-inline" style="flex-shrink:0;"><button class="kt-info-btn" type="button" aria-label="Info"><i class="bi bi-info-circle"></i></button><div class="kt-tooltip" style="right:0;left:auto;top:calc(100% + .3rem);"> Durchsucht alle Lebensmittel die du bereits gescannt oder manuell angelegt hast – sowie deine gespeicherten Gerichte.<br><br>
-<strong>Häufige Lebensmittel</strong> – deine 8 meistgenutzten Produkte aus direkten Einträgen. Produkte die nur als Teil eines Gerichts verwendet wurden erscheinen hier nicht.<br><br>
-<strong>Häufige Gerichte</strong> – deine zuletzt angelegten Gerichte. Antippen zum Eintragen.<br><br>
-<strong>Was gespeichert wird:</strong><br>
-· Barcode-Scan – global, für alle Nutzer sichtbar<br>
-· Manuell erfassen – nur für dich sichtbar (mit Barcode angelegt: für alle, die ihn scannen)<br>
-· Schneller Eintrag – wird nicht als Produkt gespeichert<br>
-· Gerichte – immer privat<br><br>
-<strong>„Nur anlegen“</strong> – Produkt speichern ohne Buchung für heute, z.B. beim Vorkochen für die Woche. Am jeweiligen Tag dann einfach über die Suche eintragen.
+        <span class="kt-info-inline" style="flex-shrink:0;"><button class="kt-info-btn" type="button" aria-label="Info"><i class="bi bi-info-circle"></i></button><div class="kt-tooltip" style="right:0;left:auto;top:calc(100% + .3rem);">Sucht in allem, was du gescannt oder angelegt hast, und in deinen Gerichten.<br><br>
+<strong>Häufige</strong> Lebensmittel und Gerichte stehen danach sortiert, wie oft du sie einträgst.<br><br>
+Gescannte Produkte sehen alle; manuell angelegte und Gerichte nur du. Ein schneller Eintrag wird nicht als Produkt gespeichert.
 </div></span>
     </div>
     <div id="searchResults" class="list-tile d-none" style="margin:.6rem 0 0;"></div>
@@ -139,20 +159,22 @@ renderHeader('Erfassen', 'log');
         <?php if ($restJeTag !== null): ?><div class="pf-kcal__after" id="geAfter">danach<br><b>–</b></div><?php endif; ?>
     </div>
 
+    <!-- Makros für die gewählte Menge (wie im Produkt-Sheet) -->
     <div class="pf-macros">
         <div class="pf-macro">
-            <div class="pf-macro__ring" style="--c:var(--accent);"><span id="geKcalPortion">–</span></div>
-            <span class="pf-macro__lab">kcal/Port.</span>
+            <div class="pf-macro__ring" style="--c:var(--prot);"><span id="geEiweiss">–</span></div>
+            <span class="pf-macro__lab">Eiweiß</span>
         </div>
         <div class="pf-macro">
-            <div class="pf-macro__ring" style="--c:var(--prot);"><span id="geKcalGesamt">–</span></div>
-            <span class="pf-macro__lab">kcal ges.</span>
+            <div class="pf-macro__ring" style="--c:var(--fat);"><span id="geFett">–</span></div>
+            <span class="pf-macro__lab">Fett</span>
         </div>
         <div class="pf-macro">
-            <div class="pf-macro__ring" style="--c:var(--carb);"><span id="gePortionen">–</span></div>
-            <span class="pf-macro__lab">Portionen</span>
+            <div class="pf-macro__ring" style="--c:var(--carb);"><span id="geKh">–</span></div>
+            <span class="pf-macro__lab">KH</span>
         </div>
     </div>
+    <div class="pf-macros__hint">für die gewählte Menge</div>
 
     <!-- Modus-Umschalter: Portionen oder Gramm -->
     <div class="pf-portion-wrap" style="display:flex;">
@@ -194,6 +216,7 @@ renderHeader('Erfassen', 'log');
     </div>
 
     <div class="pf-actions">
+        <p class="ge-fehler" id="geFehler" role="alert" hidden></p>
         <button class="scan-btn btn-split" id="btnGerichtEintragen">
             <span>Hinzufügen</span>
             <span><span id="geBtnKcal" class="num">0</span> kcal <i class="bi bi-arrow-right"></i></span>
@@ -221,40 +244,30 @@ renderHeader('Erfassen', 'log');
         </div>
         <div class="kt-form">
             <div class="mb-3">
-                <label class="form-label">Produktname *</label>
+                <label class="form-label" for="fName">Produktname *</label>
                 <input type="text" id="fName" class="form-control" placeholder="z.B. Vollkornbrot" autocomplete="off" required>
             </div>
+            <div class="pf-src">Pro 100 g laut Packung</div>
             <div class="mb-3">
-                <label class="form-label">Menge (g)</label>
-                <input type="number" id="fMenge" class="form-control" value="100" min="1" max="5000" step="1" inputmode="decimal">
-            </div>
-            <div class="mb-3">
-                <label class="form-label">Kalorien (kcal / 100g) *</label>
-                <input type="number" id="fKcal" class="form-control" placeholder="z.B. 250" min="0" step="0.1" inputmode="decimal">
-            </div>
-            <div class="mb-4">
-                <label class="form-label">Portionsgröße (g) <span class="text-muted">optional</span></label>
-                <input type="number" id="fPortion" class="form-control" placeholder="z.B. 30" min="1" step="0.5" inputmode="decimal">
+                <label class="form-label" for="fKcal">Kalorien *</label>
+                <div class="einheit-feld">
+                    <input type="number" id="fKcal" class="form-control" placeholder="z.B. 250" min="0" step="0.1" inputmode="decimal">
+                    <span>kcal</span>
+                </div>
             </div>
             <?php if ($zeigeMakros): ?>
-            <div class="mb-4">
-                <label class="form-label">Makros / 100 g <span class="text-muted">(optional)</span></label>
-                <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.5rem;">
-                    <div>
-                        <label class="kt-label fg-c c-prot">Eiweiß g</label>
-                        <input type="number" id="fEiweiss" class="form-control" placeholder="0" min="0" step="0.1" inputmode="decimal"
-                              >
-                    </div>
-                    <div>
-                        <label class="kt-label fg-c c-fat">Fett g</label>
-                        <input type="number" id="fFett" class="form-control" placeholder="0" min="0" step="0.1" inputmode="decimal"
-                              >
-                    </div>
-                    <div>
-                        <label class="kt-label fg-c c-carb">KH g</label>
-                        <input type="number" id="fKh" class="form-control" placeholder="0" min="0" step="0.1" inputmode="decimal"
-                              >
-                    </div>
+            <div class="mb-3" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.5rem;">
+                <div>
+                    <label class="kt-label fg-c c-prot" for="fEiweiss">Eiweiß g</label>
+                    <input type="number" id="fEiweiss" class="form-control" placeholder="0" min="0" step="0.1" inputmode="decimal">
+                </div>
+                <div>
+                    <label class="kt-label fg-c c-fat" for="fFett">Fett g</label>
+                    <input type="number" id="fFett" class="form-control" placeholder="0" min="0" step="0.1" inputmode="decimal">
+                </div>
+                <div>
+                    <label class="kt-label fg-c c-carb" for="fKh">KH g</label>
+                    <input type="number" id="fKh" class="form-control" placeholder="0" min="0" step="0.1" inputmode="decimal">
                 </div>
             </div>
             <?php else: ?>
@@ -262,24 +275,43 @@ renderHeader('Erfassen', 'log');
             <input type="hidden" id="fFett"    value="0">
             <input type="hidden" id="fKh"      value="0">
             <?php endif; ?>
-            <div id="kcalPreviewManual" class="sheet-preview" style="display:none;">– kcal</div>
-            <?php if (!$pickMode): ?>
-            <div class="ziel-toggle-wrap">
-                <button type="button" class="portion-toggle active" id="manualZielHeute">
-                    <i class="bi bi-calendar-check"></i> <span class="tag-label">Heute eintragen</span>
+            <div class="mb-4">
+                <label class="form-label" for="fPortion">Portionsgröße (g) <span class="text-muted">optional</span></label>
+                <input type="number" id="fPortion" class="form-control" placeholder="z.B. 30" min="1" step="0.5" inputmode="decimal">
+            </div>
+
+            <!-- Gegessene Menge: gleiches Muster wie im Produkt-Sheet -->
+            <div class="pf-src"><?= $pickMode ? 'Menge im Gericht' : 'Gegessen' ?></div>
+            <div class="pf-menge" style="margin-top:0;">
+                <button type="button" class="pf-stepper" id="btnFMengeMinus" aria-label="Weniger">
+                    <i class="bi bi-dash-lg"></i>
                 </button>
-                <button type="button" class="portion-toggle" id="manualZielSpeichern">
-                    <i class="bi bi-archive"></i> Nur anlegen
+                <div class="pf-menge__field">
+                    <input type="number" inputmode="decimal" id="fMenge" value="100" min="1" max="5000" step="1" aria-label="Gegessene Menge in Gramm">
+                    <span>g</span>
+                </div>
+                <button type="button" class="pf-stepper" id="btnFMengePlus" aria-label="Mehr">
+                    <i class="bi bi-plus-lg"></i>
                 </button>
             </div>
-            <?php endif; ?>
-            <button class="scan-btn mb-2" id="btnSpeichern">
+            <div class="ruler" data-ruler-for="fMenge"></div>
+            <div class="pf-chips" id="fChips">
+                <button type="button" class="pf-chip" data-val="50">50</button>
+                <button type="button" class="pf-chip active" data-val="100">100</button>
+                <button type="button" class="pf-chip" data-val="150">150</button>
+                <button type="button" class="pf-chip" data-val="200">200</button>
+                <button type="button" class="pf-chip" data-val="250">250</button>
+                <button type="button" class="pf-chip" id="fChipPortion" data-val="" hidden>1 Portion</button>
+            </div>
+            <div id="kcalPreviewManual" class="sheet-preview" style="display:none;">– kcal</div>
+            <?php if ($restJeTag !== null): ?><p class="danach-zeile" id="fAfter" hidden></p><?php endif; ?>
+            <button class="scan-btn" id="btnSpeichern">
                 <i class="bi bi-check-circle-fill"></i>
-                <?= $pickMode ? 'Als Zutat übernehmen' : 'Eintragen' ?>
+                <span class="cta-label"><?= $pickMode ? 'Als Zutat übernehmen' : 'Eintragen' ?></span>
             </button>
-            <button class="scan-btn secondary" onclick="closeManualModal()">
-                <i class="bi bi-x-circle"></i> Abbrechen
-            </button>
+            <?php if (!$pickMode): ?>
+            <button type="button" class="btn-link-muted nur-anlegen" id="manualNurAnlegen">Nur als Produkt anlegen</button>
+            <?php endif; ?>
         </div>
     </div>
 </div>
@@ -377,29 +409,29 @@ renderHeader('Erfassen', 'log');
         </div>
 
         <div class="mb-3">
-            <label class="form-label">Produktname *</label>
+            <label class="form-label" for="ocrName">Produktname *</label>
             <input type="text" id="ocrName" class="form-control"
                    placeholder="z.B. Vollkornbrot" autocomplete="off">
         </div>
         <div class="mb-3">
-            <label class="form-label">Kalorien / 100g *</label>
+            <label class="form-label" for="ocrKcal">Kalorien / 100 g *</label>
             <input type="number" id="ocrKcal" class="form-control"
                    placeholder="0" min="0" step="1" inputmode="decimal">
         </div>
         <?php if ($zeigeMakros): ?>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.5rem;" class="mb-4">
             <div>
-                <label class="kt-label fg-c c-prot">Eiweiß g/100g</label>
+                <label class="kt-label fg-c c-prot" for="ocrEiweiss">Eiweiß g/100 g</label>
                 <input type="number" id="ocrEiweiss" class="form-control" placeholder="0"
                        min="0" step="0.1" inputmode="decimal">
             </div>
             <div>
-                <label class="kt-label fg-c c-fat">Fett g/100g</label>
+                <label class="kt-label fg-c c-fat" for="ocrFett">Fett g/100 g</label>
                 <input type="number" id="ocrFett" class="form-control" placeholder="0"
                        min="0" step="0.1" inputmode="decimal">
             </div>
             <div>
-                <label class="kt-label fg-c c-carb">KH g/100g</label>
+                <label class="kt-label fg-c c-carb" for="ocrKh">KH g/100 g</label>
                 <input type="number" id="ocrKh" class="form-control" placeholder="0"
                        min="0" step="0.1" inputmode="decimal">
             </div>
@@ -413,12 +445,12 @@ renderHeader('Erfassen', 'log');
         <!-- Menge + Portionsgröße -->
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;" class="mb-4">
             <div>
-                <label class="form-label">Menge (g)</label>
+                <label class="form-label" for="ocrMenge">Gegessen (g)</label>
                 <input type="number" id="ocrMenge" class="form-control"
                        placeholder="100" value="100" min="1" step="1" inputmode="decimal">
             </div>
             <div>
-                <label class="form-label">Portion (g) <span class="text-muted">optional</span></label>
+                <label class="form-label" for="ocrPortion">Portion (g) <span class="text-muted">optional</span></label>
                 <input type="number" id="ocrPortion" class="form-control"
                        placeholder="z.B. 30" min="1" step="0.5" inputmode="decimal">
             </div>
@@ -426,24 +458,15 @@ renderHeader('Erfassen', 'log');
 
         <!-- Vorschau -->
         <div id="ocrPreview" class="sheet-preview" style="display:none;"></div>
+        <?php if ($restJeTag !== null): ?><p class="danach-zeile" id="ocrAfter" hidden></p><?php endif; ?>
 
-        <?php if (!$pickMode): ?>
-        <div class="ziel-toggle-wrap">
-            <button type="button" class="portion-toggle active" id="ocrZielHeute">
-                <i class="bi bi-calendar-check"></i> <span class="tag-label">Heute eintragen</span>
-            </button>
-            <button type="button" class="portion-toggle" id="ocrZielSpeichern">
-                <i class="bi bi-archive"></i> Nur anlegen
-            </button>
-        </div>
-        <?php endif; ?>
-        <button onclick="ocrSave()" class="scan-btn mb-2" id="btnOcrSave">
+        <button onclick="ocrSave()" class="scan-btn" id="btnOcrSave">
             <i class="bi bi-check-circle-fill"></i>
-            <?= $pickMode ? 'Als Zutat übernehmen' : 'Eintragen' ?>
+            <span class="cta-label"><?= $pickMode ? 'Als Zutat übernehmen' : 'Eintragen' ?></span>
         </button>
-        <button onclick="closeOcrResult()" class="scan-btn secondary">
-            Abbrechen
-        </button>
+        <?php if (!$pickMode): ?>
+        <button type="button" onclick="ocrSave(true)" class="btn-link-muted nur-anlegen" id="ocrNurAnlegen">Nur als Produkt anlegen</button>
+        <?php endif; ?>
     </div>
 </div>
 
@@ -453,38 +476,39 @@ renderHeader('Erfassen', 'log');
         <div class="sheet-head">
             <div>
                 <h2>Schneller Eintrag</h2>
-                <p class="sheet-sub">
-                    Wird nur heute eingetragen, nicht als Produkt gespeichert.
-                </p>
+                <p class="sheet-sub">Nur dieser Eintrag, kein Produkt.</p>
             </div>
             <button type="button" class="pf-close" onclick="closeSchnellModal()" aria-label="Schließen"><i class="bi bi-x-lg"></i>
             </button>
         </div>
         <div class="kt-form">
             <div class="mb-3">
-                <label class="form-label">Name <span class="text-muted">(optional)</span></label>
+                <label class="form-label" for="sfName">Name <span class="text-muted">(optional)</span></label>
                 <input type="text" id="sfName" class="form-control"
                        placeholder="z.B. Apfel" autocomplete="off">
             </div>
             <div class="mb-3">
-                <label class="form-label">Kalorien (kcal gesamt) *</label>
-                <input type="number" id="sfKcal" class="form-control"
-                       placeholder="z.B. 150" min="0" step="1" inputmode="decimal">
+                <label class="form-label" for="sfKcal">Kalorien *</label>
+                <div class="einheit-feld">
+                    <input type="number" id="sfKcal" class="form-control"
+                           placeholder="z.B. 150" min="0" step="1" inputmode="decimal">
+                    <span>kcal gesamt</span>
+                </div>
             </div>
             <?php if ($zeigeMakros): ?>
             <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.5rem;" class="mb-4">
                 <div>
-                    <label class="kt-label fg-c c-prot">Eiweiß g</label>
+                    <label class="kt-label fg-c c-prot" for="sfEiweiss">Eiweiß g</label>
                     <input type="number" id="sfEiweiss" class="form-control" placeholder="0"
                            min="0" step="0.1" inputmode="decimal">
                 </div>
                 <div>
-                    <label class="kt-label fg-c c-fat">Fett g</label>
+                    <label class="kt-label fg-c c-fat" for="sfFett">Fett g</label>
                     <input type="number" id="sfFett" class="form-control" placeholder="0"
                            min="0" step="0.1" inputmode="decimal">
                 </div>
                 <div>
-                    <label class="kt-label fg-c c-carb">KH g</label>
+                    <label class="kt-label fg-c c-carb" for="sfKh">KH g</label>
                     <input type="number" id="sfKh" class="form-control" placeholder="0"
                            min="0" step="0.1" inputmode="decimal">
                 </div>
@@ -494,9 +518,9 @@ renderHeader('Erfassen', 'log');
             <input type="hidden" id="sfFett"    value="0">
             <input type="hidden" id="sfKh"      value="0">
             <?php endif; ?>
-            <div id="schnellKcalPreview" class="sheet-preview" style="display:none;">– kcal</div>
+            <?php if ($restJeTag !== null): ?><p class="danach-zeile" id="sfAfter"></p><?php endif; ?>
             <button class="scan-btn mb-2" id="btnSchnellSpeichern">
-                <i class="bi bi-lightning-fill"></i> Schnell eintragen
+                <i class="bi bi-plus-slash-minus"></i> <span class="cta-label">Eintragen</span>
             </button>
             <button class="scan-btn secondary" onclick="closeSchnellModal()">
                 <i class="bi bi-x-circle"></i> Abbrechen
@@ -549,7 +573,7 @@ renderHeader('Erfassen', 'log');
         <button id="toggleGramm" class="portion-toggle active">Gramm</button>
         <button id="togglePortion" class="portion-toggle">Portion</button>
         <input type="number" id="portionSizeInput" inputmode="decimal" min="1" step="0.5"
-               placeholder="Portionsgröße in g" class="pf-portion-input">
+               placeholder="Portionsgröße in g" aria-label="Portionsgröße in Gramm" class="pf-portion-input">
     </div>
 
     <!-- Menge: Zahl + Stepper, Lineal, Schnellwahl-Chips -->
@@ -603,7 +627,7 @@ renderHeader('Erfassen', 'log');
             <button type="button" class="pf-close" onclick="closeBarcodeManuellModal()" aria-label="Schließen"><i class="bi bi-x-lg"></i>
             </button>
         </div>
-        <input type="text" id="manualBarcodeInput" inputmode="numeric" pattern="[0-9]*"
+        <input type="text" id="manualBarcodeInput" inputmode="numeric" pattern="[0-9]*" aria-label="Barcode"
                placeholder="z.B. 4005500201809"
                class="form-control mb-3" style="letter-spacing:.1em;font-size:1.1rem;">
         <button class="scan-btn" id="btnLookupManual">
@@ -627,44 +651,71 @@ let currentProduct = null;
 const USER_ID = <?= (int)$userId ?>;
 const pickMode = new URLSearchParams(location.search).get('pick') === '1';
 
-// ── Ziel-Toggle: "heute eintragen" vs. "nur anlegen" ───────────────────────
-// Deckt den Meal-Prep-Fall ab: Lebensmittel soll in der Datenbank existieren,
-// aber nicht sofort auf heute gebucht werden – die Buchung passiert später,
-// am jeweiligen Tag, über die Suche. Statt eines zusätzlichen Buttons wird
-// die bestehende Sichern-Aktion umgeschaltet (Label + Verhalten), damit pro
-// Erfassungsweg weiterhin nur eine Aktion sichtbar bleibt. Zustand bleibt
-// zwischen Erfassungen bestehen, damit mehrere Gerichte hintereinander im
-// selben Modus angelegt werden können, ohne jedes Mal neu umzuschalten.
-function initZielToggle(idHeute, idSpeichern, onChange) {
-    const btnHeute     = document.getElementById(idHeute);
-    const btnSpeichern = document.getElementById(idSpeichern);
-    let ziel = 'heute';
-    function set(z) {
-        ziel = z;
-        btnHeute.classList.toggle('active', z === 'heute');
-        btnSpeichern.classList.toggle('active', z === 'speichern');
-        onChange(z);
-    }
-    btnHeute.addEventListener('click', () => set('heute'));
-    btnSpeichern.addEventListener('click', () => set('speichern'));
-    return { get: () => ziel };
+// ── Buchungstag in Texten ────────────────────────────────────────────────
+// Der Tag kommt aus dem Umschalter oben (app.js). Heute bleibt ohne Zusatz.
+function tagZusatz() {
+    const t = typeof buchungsTag === 'function' ? buchungsTag() : 'heute';
+    if (t === 'morgen') return 'morgen';
+    if (t !== 'datum') return '';
+    const d = new Date(buchungsDatum() + 'T12:00');
+    return ['So','Mo','Di','Mi','Do','Fr','Sa'][d.getDay()] + ' ' + d.getDate() + '.';
+}
+// Beschriftung der Haupt-Aktion je Tag: „Eintragen“ / „Für morgen eintragen“ / „Nachtragen“
+function ctaText() {
+    const t = typeof buchungsTag === 'function' ? buchungsTag() : 'heute';
+    return t === 'morgen' ? 'Für morgen eintragen' : t === 'datum' ? 'Nachtragen' : 'Eintragen';
+}
+function ctaSetzen(btnId) {
+    if (pickMode) return;
+    const el = document.querySelector('#' + btnId + ' .cta-label');
+    if (el) el.textContent = ctaText();
 }
 
-let manualZielCtrl = null, ocrZielCtrl = null;
-if (document.getElementById('manualZielHeute')) {
-    manualZielCtrl = initZielToggle('manualZielHeute', 'manualZielSpeichern', z => {
-        document.getElementById('btnSpeichern').innerHTML = z === 'speichern'
-            ? '<i class="bi bi-archive-fill"></i> Nur anlegen'
-            : '<i class="bi bi-check-circle-fill"></i> Eintragen';
-    });
+// Antwort einer API als JSON – Fehler als verständlicher Satz statt Servertext
+async function apiJson(url, opts) {
+    let r;
+    try { r = await fetch(url, opts); }
+    catch (e) { throw new Error('Keine Verbindung – nichts gespeichert. Bitte nochmal versuchen.'); }
+    let d = null;
+    try { d = await r.json(); } catch (e) {}
+    if (!d) throw new Error(r.status === 401 ? 'Du bist abgemeldet – bitte neu anmelden.'
+                                             : 'Der Server hat gerade ein Problem – bitte nochmal versuchen.');
+    if (!d.ok) throw new Error(d.error ? d.error + ' – bitte prüfen und nochmal versuchen.'
+                                       : 'Hat nicht geklappt – bitte nochmal versuchen.');
+    return d;
 }
-if (document.getElementById('ocrZielHeute')) {
-    ocrZielCtrl = initZielToggle('ocrZielHeute', 'ocrZielSpeichern', z => {
-        document.getElementById('btnOcrSave').innerHTML = z === 'speichern'
-            ? '<i class="bi bi-archive-fill"></i> Nur anlegen'
-            : '<i class="bi bi-check-circle-fill"></i> Eintragen';
-    });
+
+// Nach erfolgreicher Buchung: auf Erfassen bleiben (gebucht() in app.js zeigt
+// die Leiste mit „Rückgängig“), Tagesrest fortschreiben, Seite für das
+// nächste Lebensmittel freimachen. Ohne gebucht() wie bisher zu „Heute“.
+function nachEintrag(text, kcal, ids) {
+    kcal = Math.round(kcal);
+    const datum = buchungsDatum();
+    let rest = null;
+    if (REST_JE_TAG && REST_JE_TAG[datum] != null) rest = (REST_JE_TAG[datum] -= kcal);
+    if (typeof gebucht !== 'function') { showToast(buchungsToast()); nachBuchung(); return; }
+    gebucht({ text, kcal, ids: (ids || []).filter(Boolean), rest });
+    seiteZuruecksetzen();
 }
+// „Rückgängig“ in der Leiste: kcal dem Tagesrest wieder gutschreiben (der Tag bleibt gewählt)
+document.addEventListener('kt:rueckgaengig', e => {
+    const datum = buchungsDatum();
+    if (REST_JE_TAG && REST_JE_TAG[datum] != null) REST_JE_TAG[datum] += Math.round(e.detail?.kcal || 0);
+});
+function seiteZuruecksetzen() {
+    currentProduct = null;
+    document.getElementById('productFound').classList.remove('visible');
+    closeGerichtEintragenModal();
+    closeSchnellModal();
+    closeManualModal();
+    document.getElementById('ocrResultModal').style.display = 'none';
+    hideNotFound();
+    clearTimeout(searchTimer); _sucheNr++;
+    document.getElementById('searchInput').value = '';
+    document.getElementById('searchResults').classList.add('d-none');
+    loadTop5();   // „zuletzt …“ auf den Kacheln aktualisieren
+}
+const fmtZahl = n => Number(n).toLocaleString('de-DE', { maximumFractionDigits: 1 });
 
 // Zutat zurück an gerichte.php geben: dort liegt der Gericht-Entwurf in
 // sessionStorage (s. goScanZutat() dort), das Ergebnis kommt genauso zurück.
@@ -710,8 +761,13 @@ function showProduct(p) {
     document.getElementById('pfEiweiss').textContent = Math.round(p.eiweiss_100g) + 'g';
     document.getElementById('pfFett').textContent    = Math.round(p.fett_100g) + 'g';
     document.getElementById('pfKh').textContent      = Math.round(p.kh_100g) + 'g';
-    document.getElementById('mengeInput').value = 100;
-    setupPortionToggle(p.portion_g || null, 'mengeInput');
+    // Vorwahl: zuletzt gegessene Menge in g (wie auf der Kachel „zuletzt 150 g“),
+    // sonst 1 Portion (falls bekannt), sonst 100 g
+    const letzte  = parseFloat(p.letzte_menge_g) || 0;
+    const portion = parseFloat(p.portion_g) || 0;
+    document.getElementById('mengeInput').value = letzte || 100;
+    setupPortionToggle(portion || null, 'mengeInput');
+    if (!letzte && portion > 0) document.getElementById('togglePortion').onclick();
     updateKcalPreview();
     document.getElementById('productFound').classList.add('visible');
     document.getElementById('notFound').classList.add('d-none');
@@ -743,14 +799,18 @@ function updateKcalPreview() {
 
 // „danach X übrig“ im Sheet – Tagesrest kommt aus PHP (wie auf „Heute“)
 const REST_JE_TAG = <?= $restJeTag === null ? 'null' : json_encode($restJeTag) ?>;
+// Nicht heute: Tag in Klammern, z.B. „danach (morgen) 1.665 übrig“.
+// .danach-zeile = einzeilig in den Formular-Sheets, sonst zweizeilig neben der kcal-Zahl.
 function updateDanach(elId, kcal) {
     const el = document.getElementById(elId);
     const rest = REST_JE_TAG?.[buchungsDatum()] ?? null;
     if (!el || rest === null) return;
     const r = rest - kcal;
-    const b = el.querySelector('b');
-    b.textContent = Math.abs(r).toLocaleString('de-DE') + (r >= 0 ? ' übrig' : ' drüber');
-    b.classList.toggle('over', r < 0);
+    const z = tagZusatz();
+    el.innerHTML = 'danach' + (z ? ' (' + z + ')' : '') + (el.classList.contains('danach-zeile') ? ' ' : '<br>')
+        + '<b' + (r < 0 ? ' class="over"' : '') + '>' + Math.abs(r).toLocaleString('de-DE')
+        + (r >= 0 ? ' übrig' : ' drüber') + '</b>';
+    el.hidden = false;
 }
 
 // ── Barcode nachschlagen ─────────────────────────────────────────────────
@@ -840,7 +900,9 @@ async function loadTop5() {
         container.innerHTML = d.results.map(p => `
             <button type="button" class="pick-tile" onclick="selectProduct(${escHtml(JSON.stringify(p))})">
                 <b>${escHtml(p.name)}</b>
-                <small>${Math.round(p.kcal_100g)} kcal/100 g</small>
+                <small>${parseFloat(p.letzte_menge_g) > 0
+                    ? 'zuletzt ' + fmtZahl(p.letzte_menge_g) + ' g · ' + Math.round(p.kcal_100g * p.letzte_menge_g / 100) + ' kcal'
+                    : Math.round(p.kcal_100g) + ' kcal/100 g'}</small>
             </button>`).join('');
     } catch(e) {}
 }
@@ -859,23 +921,40 @@ document.getElementById('searchInput').addEventListener('input', function() {
     searchTimer = setTimeout(() => doSearch(q), 280);
 });
 
+// Gerichteliste einmal pro Seitenaufruf laden (Häufige Gerichte + Suche),
+// nicht bei jedem Tastendruck
+let _gerichteLaden = null;
+function gerichteListe() {
+    _gerichteLaden ??= fetch('/api/gericht.php?sort=nutzung')
+        .then(r => r.json()).then(d => (d.ok && d.gerichte) ? d.gerichte : [])
+        .catch(() => { _gerichteLaden = null; return []; });
+    return _gerichteLaden;
+}
+
+let _sucheNr = 0;
 async function doSearch(q) {
+    const nr = ++_sucheNr;
     try {
         const box = document.getElementById('searchResults');
-        const [rP, rG] = await Promise.all([
-            fetch('/api/search.php?q=' + encodeURIComponent(q)),
-            fetch('/api/gericht.php')
+        const [dP, alleG] = await Promise.all([
+            fetch('/api/search.php?q=' + encodeURIComponent(q)).then(r => r.json()),
+            pickMode ? [] : gerichteListe(),
         ]);
-        const dP = await rP.json();
-        const dG = await rG.json();
+        if (nr !== _sucheNr) return;   // inzwischen weitergetippt
 
         const produkte = (dP.ok && dP.results) ? dP.results : [];
-        const gerichte = (dG.ok && dG.gerichte && !pickMode)
-            ? dG.gerichte.filter(g => g.name.toLowerCase().includes(q.toLowerCase()))
-            : [];
+        const gerichte = alleG.filter(g => g.name.toLowerCase().includes(q.toLowerCase()));
 
         if (!produkte.length && !gerichte.length) {
-            box.innerHTML = '<div class="list-row"><span class="list-row__sub">Keine Treffer</span></div>';
+            box.innerHTML = `<div class="keine-treffer">
+                    <span class="list-row__sub">Keine Treffer für „${escHtml(q)}“</span>
+                    <div class="btn-row">
+                        ${pickMode ? '' : '<button type="button" class="scan-btn secondary" data-neu="schnell"><i class="bi bi-plus-slash-minus"></i>Schnell eintragen</button>'}
+                        <button type="button" class="scan-btn secondary" data-neu="manuell"><i class="bi bi-pencil-square"></i>Manuell anlegen</button>
+                    </div>
+                </div>`;
+            box.querySelectorAll('[data-neu]').forEach(btn => btn.addEventListener('click', () =>
+                btn.dataset.neu === 'schnell' ? openSchnellModal(q) : openManualModal(q)));
             box.classList.remove('d-none'); return;
         }
 
@@ -905,17 +984,23 @@ async function doSearch(q) {
 
         box.innerHTML = html;
         box.classList.remove('d-none');
-    } catch(e) {}
+    } catch(e) {
+        if (nr !== _sucheNr) return;
+        const box = document.getElementById('searchResults');
+        box.innerHTML = '<div class="list-row"><span class="list-row__sub">Suche gerade nicht möglich – keine Verbindung?</span></div>';
+        box.classList.remove('d-none');
+    }
 }
 
 // ── Manuelles Modal ──────────────────────────────────────────────────────
-function openSchnellModal() {
-    document.getElementById('sfName').value    = '';
+function openSchnellModal(name) {
+    document.getElementById('sfName').value    = typeof name === 'string' ? name : '';
     document.getElementById('sfKcal').value    = '';
     document.getElementById('sfEiweiss').value = '';
     document.getElementById('sfFett').value    = '';
     document.getElementById('sfKh').value      = '';
-    document.getElementById('schnellKcalPreview').style.display = 'none';
+    ctaSetzen('btnSchnellSpeichern');
+    updateDanach('sfAfter', 0);
     document.getElementById('schnellModal').style.display = 'block';
     setTimeout(() => document.getElementById('sfKcal').focus(), 100);
 }
@@ -924,12 +1009,9 @@ document.getElementById('schnellModal').addEventListener('click', function(e) {
     if (e.target === this) closeSchnellModal();
 });
 
-// Kcal-Preview im Schnell-Modal
+// „danach X übrig“ statt die getippte Zahl zu wiederholen
 document.getElementById('sfKcal').addEventListener('input', () => {
-    const kcal = parseFloat(document.getElementById('sfKcal').value);
-    const prev = document.getElementById('schnellKcalPreview');
-    if (kcal > 0) { prev.textContent = Math.round(kcal) + ' kcal'; prev.style.display = 'block'; }
-    else prev.style.display = 'none';
+    updateDanach('sfAfter', Math.round(parseFloat(document.getElementById('sfKcal').value) || 0));
 });
 
 document.getElementById('btnSchnellSpeichern').addEventListener('click', async () => {
@@ -946,7 +1028,7 @@ document.getElementById('btnSchnellSpeichern').addEventListener('click', async (
     btn.disabled = true;
     try {
         // Kein produkt_save – direkt als Eintrag ohne produkt_id
-        const r = await fetch('/api/entry.php', {
+        const d = await apiJson('/api/entry.php', {
             method: 'POST', headers: {'Content-Type':'application/json'},
             body: JSON.stringify({
                 produkt_id: null,
@@ -959,18 +1041,13 @@ document.getElementById('btnSchnellSpeichern').addEventListener('click', async (
                 datum:   buchungsDatum(),
             }),
         });
-        const d = await r.json();
-        if (d.ok) {
-            showToast(buchungsToast());
-            closeSchnellModal();
-            nachBuchung();
-        } else showToast('Fehler: ' + (d.error || 'Unbekannt'));
-    } catch(e) { showToast('Verbindungsfehler'); }
+        nachEintrag(name, kcal, [d.id]);
+    } catch(e) { showToast(e.message); }
     finally { btn.disabled = false; }
 });
 
-function openManualModal() {
-    document.getElementById('fName').value     = '';
+function openManualModal(name) {
+    document.getElementById('fName').value     = typeof name === 'string' ? name : '';
     document.getElementById('fMenge').value    = '100';
     document.getElementById('fKcal').value     = '';
     document.getElementById('fPortion').value  = '';
@@ -978,9 +1055,12 @@ function openManualModal() {
     document.getElementById('fFett').value     = '';
     document.getElementById('fKh').value       = '';
     document.getElementById('kcalPreviewManual').style.display = 'none';
+    if (document.getElementById('fAfter')) document.getElementById('fAfter').hidden = true;
     setPendingBarcode(null);
+    ctaSetzen('btnSpeichern');
     document.getElementById('manualModal').style.display = 'block';
-    setTimeout(() => document.getElementById('fKcal').focus(), 100);
+    document.getElementById('fMenge').dispatchEvent(new Event('input'));
+    setTimeout(() => document.getElementById(document.getElementById('fName').value ? 'fKcal' : 'fName').focus(), 100);
 }
 function closeManualModal() { document.getElementById('manualModal').style.display = 'none'; }
 document.getElementById('manualModal').addEventListener('click', function(e) {
@@ -1173,7 +1253,7 @@ async function ocrStart() {
         await engine;
         tEngine = performance.now() - _ocrT0;
     } catch(e) {
-        ocrSta.textContent = 'Fehler: ' + e.message;
+        ocrSta.textContent = 'Texterkennung konnte nicht geladen werden – bitte Seite neu laden.';
         console.error('[OCR]', e);
         return;
     }
@@ -1859,6 +1939,7 @@ function showOcrResult(parsed, automatisch = false) {
     document.getElementById('ocrPortion').value = parsed.portion || '';
     document.getElementById('ocrName').value    = '';
     document.getElementById('ocrPreview').style.display = 'none';
+    ctaSetzen('btnOcrSave');
     document.getElementById('ocrResultModal').style.display = 'block';
     updateOcrPreview();
     setTimeout(() => document.getElementById('ocrName').focus(), 100);
@@ -1876,12 +1957,15 @@ function updateOcrPreview() {
     const total   = Math.round(kcal100 * menge / 100);
     if (kcal100 > 0) { prev.textContent = total + ' kcal'; prev.style.display = 'block'; }
     else prev.style.display = 'none';
+    const after = document.getElementById('ocrAfter');
+    if (after) { if (kcal100 > 0) updateDanach('ocrAfter', total); else after.hidden = true; }
 }
 ['ocrKcal','ocrMenge'].forEach(id => {
     document.getElementById(id).addEventListener('input', updateOcrPreview);
 });
 
-async function ocrSave() {
+// nurAnlegen: Produkt speichern, aber nicht buchen (z.B. Vorkochen für die Woche)
+async function ocrSave(nurAnlegen = false) {
     const kcal100 = parseFloat(document.getElementById('ocrKcal').value);
     const menge   = parseFloat(document.getElementById('ocrMenge').value) || 100;
     const name    = document.getElementById('ocrName').value.trim();
@@ -1895,7 +1979,7 @@ async function ocrSave() {
             .map(id => [id.slice(3).toLowerCase(), document.getElementById(id).value])));
     }
 
-    const btn = document.getElementById('btnOcrSave');
+    const btn = document.getElementById(nurAnlegen ? 'ocrNurAnlegen' : 'btnOcrSave');
     btn.disabled = true;
 
     // Pick-Modus: nur als Zutat zurückgeben, kein Produkt anlegen, kein Tageseintrag
@@ -1914,7 +1998,7 @@ async function ocrSave() {
 
     try {
         // Produkt anlegen
-        const rP = await fetch('/api/produkt_save.php', {
+        const dP = await apiJson('/api/produkt_save.php', {
             method: 'POST', headers: {'Content-Type':'application/json'},
             body: JSON.stringify({
                 name,
@@ -1926,19 +2010,16 @@ async function ocrSave() {
                 barcode:      pendingBarcode,
             }),
         });
-        const dP = await rP.json();
-        if (!dP.ok) throw new Error(dP.error);
         if (pendingBarcode) { hideNotFound(); setPendingBarcode(null); }
 
-        // Nur anlegen: Produkt ist gespeichert, Buchung für heute überspringen.
-        if (ocrZielCtrl && ocrZielCtrl.get() === 'speichern') {
+        if (nurAnlegen) {
             showToast('✓ „' + name + '“ angelegt – jederzeit über die Suche eintragbar');
             closeOcrResult();
             return;
         }
 
         // Eintrag anlegen
-        const rE = await fetch('/api/entry.php', {
+        const dE = await apiJson('/api/entry.php', {
             method: 'POST', headers: {'Content-Type':'application/json'},
             body: JSON.stringify({
                 produkt_id: dP.id,
@@ -1951,13 +2032,8 @@ async function ocrSave() {
                 datum:   buchungsDatum(),
             }),
         });
-        const dE = await rE.json();
-        if (dE.ok) {
-            showToast(buchungsToast());
-            closeOcrResult();
-            nachBuchung();
-        } else throw new Error(dE.error);
-    } catch(e) { showToast('Fehler: ' + e.message); }
+        nachEintrag(name + ' ' + fmtZahl(menge) + ' g', kcal100 * menge / 100, [dE.id]);
+    } catch(e) { showToast(e.message); }
     finally { btn.disabled = false; }
 }
 
@@ -2010,21 +2086,60 @@ function updateManualPreview() {
     const kcal100 = parseFloat(document.getElementById('fKcal').value) || 0;
     const menge   = parseFloat(document.getElementById('fMenge').value) || 0;
     const preview = document.getElementById('kcalPreviewManual');
+    const after   = document.getElementById('fAfter');
     if (kcal100 > 0 && menge > 0) {
-        preview.textContent = Math.round(kcal100 * menge / 100) + ' kcal';
+        const kcal = Math.round(kcal100 * menge / 100);
+        preview.textContent = kcal + ' kcal';
         preview.style.display = 'block';
-    } else { preview.style.display = 'none'; }
+        if (after) updateDanach('fAfter', kcal);
+    } else {
+        preview.style.display = 'none';
+        if (after) after.hidden = true;
+    }
 }
 document.getElementById('fKcal').addEventListener('input', updateManualPreview);
-document.getElementById('fMenge').addEventListener('input', updateManualPreview);
 
-document.getElementById('btnSpeichern').addEventListener('click', async () => {
+// Gegessene Menge: Stepper, Lineal, Chips (wie im Produkt-Sheet)
+document.getElementById('fMenge').addEventListener('input', () => {
+    updateManualPreview();
+    const val = parseFloat(document.getElementById('fMenge').value);
+    document.querySelectorAll('#fChips .pf-chip').forEach(c => c.classList.toggle('active', parseFloat(c.dataset.val) === val));
+});
+function fStep(delta) {
+    const inp  = document.getElementById('fMenge');
+    const cur  = parseFloat(inp.value) || 0;
+    const step = cur >= 500 ? 50 : (cur >= 200 ? 25 : 10);
+    inp.value = Math.max(1, Math.min(5000, cur + delta * step));
+    inp.dispatchEvent(new Event('input'));
+}
+document.getElementById('btnFMengeMinus').addEventListener('click', () => fStep(-1));
+document.getElementById('btnFMengePlus').addEventListener('click', () => fStep(1));
+document.querySelectorAll('#fChips .pf-chip').forEach(chip => chip.addEventListener('click', () => {
+    const inp = document.getElementById('fMenge');
+    inp.value = chip.dataset.val;
+    inp.dispatchEvent(new Event('input'));
+}));
+// Mit Portionsgröße gibt es einen Chip „1 Portion (30 g)“
+document.getElementById('fPortion').addEventListener('input', () => {
+    const ps   = parseFloat(document.getElementById('fPortion').value) || 0;
+    const chip = document.getElementById('fChipPortion');
+    chip.hidden = !(ps > 0);
+    chip.dataset.val = ps > 0 ? ps : '';
+    chip.textContent = '1 Portion (' + fmtZahl(ps) + ' g)';
+    document.getElementById('fMenge').dispatchEvent(new Event('input'));
+});
+
+document.getElementById('btnSpeichern').addEventListener('click', () => manualSave(false));
+document.getElementById('manualNurAnlegen')?.addEventListener('click', () => manualSave(true));
+
+// nurAnlegen: Produkt speichern, aber nicht buchen (z.B. Vorkochen für die Woche)
+async function manualSave(nurAnlegen) {
     const kcal100 = parseFloat(document.getElementById('fKcal').value);
     const menge   = parseFloat(document.getElementById('fMenge').value) || 100;
     const name    = document.getElementById('fName').value.trim();
     if (!name)    { showToast('Bitte Produktname eingeben'); document.getElementById('fName').focus(); return; }
-    if (!kcal100) { showToast('Bitte Kalorien eingeben'); return; }
-    const btn = document.getElementById('btnSpeichern');
+    if (!kcal100) { showToast('Bitte Kalorien eingeben'); document.getElementById('fKcal').focus(); return; }
+    const btn = document.getElementById(nurAnlegen ? 'manualNurAnlegen' : 'btnSpeichern');
     btn.disabled = true;
     try {
         const pRes = await fetch('/api/produkt_save.php', {
@@ -2039,8 +2154,12 @@ document.getElementById('btnSpeichern').addEventListener('click', async () => {
                 barcode:      pendingBarcode,
             }),
         });
-        const pData = await pRes.json();
-        if (!pData.ok && pendingBarcode) { showToast('Fehler: ' + (pData.error || 'Unbekannt')); return; }
+        const pData = await pRes.json().catch(() => ({ ok: false }));
+        if (!pData.ok && (pendingBarcode || nurAnlegen)) {
+            showToast(pData.error ? pData.error + ' – bitte prüfen und nochmal versuchen.'
+                                  : 'Produkt konnte nicht gespeichert werden – bitte nochmal versuchen.');
+            return;
+        }
         const produktId = pData.ok ? (pData.id || null) : null;
         if (pData.ok && pendingBarcode) { hideNotFound(); setPendingBarcode(null); }
         const f = menge / 100;
@@ -2059,15 +2178,13 @@ document.getElementById('btnSpeichern').addEventListener('click', async () => {
             return;
         }
 
-        // Nur anlegen: Produkt ist gespeichert, Buchung für heute überspringen
-        // (z.B. beim Vorkochen mehrerer Gerichte für die Woche).
-        if (manualZielCtrl && manualZielCtrl.get() === 'speichern') {
+        if (nurAnlegen) {
             showToast('✓ „' + name + '“ angelegt – jederzeit über die Suche eintragbar');
             closeManualModal();
             return;
         }
 
-        const r = await fetch('/api/entry.php', {
+        const d = await apiJson('/api/entry.php', {
             method: 'POST', headers: {'Content-Type':'application/json'},
             body: JSON.stringify({
                 produkt_id: produktId, name, menge_g: menge,
@@ -2078,11 +2195,10 @@ document.getElementById('btnSpeichern').addEventListener('click', async () => {
                 datum:   buchungsDatum(),
             }),
         });
-        const d = await r.json();
-        if (d.ok) { showToast(buchungsToast()); nachBuchung(); }
-        else showToast('Fehler: ' + (d.error || 'Unbekannt'));
-    } catch(e) { showToast('Verbindungsfehler'); } finally { btn.disabled = false; }
-});
+        nachEintrag(name + ' ' + fmtZahl(menge) + ' g', kcal100 * f, [d.id]);
+    } catch(e) { showToast(e.message || 'Keine Verbindung – nichts gespeichert. Bitte nochmal versuchen.'); }
+    finally { btn.disabled = false; }
+}
 
 // ── Eintragen ────────────────────────────────────────────────────────────
 document.getElementById('mengeInput').addEventListener('input', () => {
@@ -2150,7 +2266,7 @@ document.getElementById('btnEintragen').addEventListener('click', async () => {
 
     const f = menge / 100;
     try {
-        const r = await fetch('/api/entry.php', {
+        const d = await apiJson('/api/entry.php', {
             method: 'POST', headers: {'Content-Type':'application/json'},
             body: JSON.stringify({
                 produkt_id: currentProduct.id || null, name: currentProduct.name, menge_g: menge,
@@ -2161,11 +2277,8 @@ document.getElementById('btnEintragen').addEventListener('click', async () => {
                 datum:   buchungsDatum(),
             }),
         });
-        if (!r.ok) { const t = await r.text(); showToast('Server-Fehler (' + r.status + ')'); return; }
-        const d = await r.json();
-        if (d.ok) { showToast(buchungsToast()); nachBuchung(); }
-        else showToast('Fehler: ' + (d.error || 'Unbekannt'));
-    } catch(e) { showToast('Verbindungsfehler'); } finally { btn.disabled = false; }
+        nachEintrag(currentProduct.name + ' ' + fmtZahl(menge) + ' g', currentProduct.kcal_100g * f, [d.id]);
+    } catch(e) { showToast(e.message); } finally { btn.disabled = false; }
 });
 
 document.getElementById('btnVerwerfen').addEventListener('click', () => {
@@ -2195,10 +2308,10 @@ document.getElementById('btnDeleteProdukt').addEventListener('click', async () =
             // Top-6 neu laden damit gelöschtes Produkt verschwindet
             loadTop5();
         } else {
-            showToast('Fehler: ' + (d.error || 'Produkt konnte nicht gelöscht werden'));
+            showToast(d.error ? d.error + ' – nicht gelöscht.' : 'Produkt konnte nicht gelöscht werden.');
         }
     } catch(e) {
-        showToast('Verbindungsfehler');
+        showToast('Keine Verbindung – nicht gelöscht. Bitte nochmal versuchen.');
     }
 });
 
@@ -2222,14 +2335,15 @@ let _currentGericht = null;
 async function loadTopGerichte() {
     const container = document.getElementById('topGerichteChips');
     if (!container) return; // Pick-Modus: Sektion nicht im DOM
-    const r = await fetch('/api/gericht.php?sort=nutzung');
-    const d = await r.json();
-    if (!d.ok || !d.gerichte.length) {
+    // Unbenutzte Kopien („… (Kopie)“) gehören nicht zu den häufigen
+    const gerichte = (await gerichteListe())
+        .filter(g => !/\(Kopie\)$/.test(g.name) || Number(g.nutzung) > 0);
+    if (!gerichte.length) {
         container.innerHTML = '<span class="pick-empty">Noch keine Gerichte angelegt.</span>';
         document.getElementById('gerichteSectionWrapper').style.display = 'none';
         return;
     }
-    const top4 = d.gerichte.slice(0, 4);
+    const top4 = gerichte.slice(0, 4);
     container.innerHTML = top4.map(g => {
         const kcal = g.kcal_gesamt ? Math.round(g.kcal_gesamt / Math.max(1, g.portionen)) : '?';
         return `<button type="button" class="pick-tile pick-tile--row" onclick="openGerichtEintragen(${gerichtArgs(g)})">
@@ -2243,15 +2357,21 @@ async function loadTopGerichte() {
 let _gerichtModus = 'portion';
 
 function openGerichtEintragen(id, name, portionen, kcalGesamt, gewichtGesamt) {
-    _currentGericht = { id, portionen, kcalGesamt, gewichtGesamt: parseFloat(gewichtGesamt) || 0 };
-    const kcalPro = portionen > 0 ? Math.round(kcalGesamt / portionen) : 0;
+    _currentGericht = { id, name, portionen, kcalGesamt, gewichtGesamt: parseFloat(gewichtGesamt) || 0, makros: null };
     document.getElementById('gerichtEintragenName').textContent = name;
     document.getElementById('gerichtEintragenInfo').textContent =
         'Gericht · ' + portionen + ' Portion' + (portionen !== 1 ? 'en' : '')
-        + (_currentGericht.gewichtGesamt > 0 ? ' · ' + Math.round(_currentGericht.gewichtGesamt) + ' g gesamt' : '');
-    document.getElementById('geKcalPortion').textContent = kcalPro;
-    document.getElementById('geKcalGesamt').textContent  = Math.round(kcalGesamt);
-    document.getElementById('gePortionen').textContent   = portionen;
+        + ' · ' + Math.round(kcalGesamt).toLocaleString('de-DE') + ' kcal gesamt';
+    document.getElementById('geFehler').hidden = true;
+    ctaSetzen('btnGerichtEintragen');
+    // Makros stehen nicht in der Liste – Zutaten des Gerichts nachladen
+    const g = _currentGericht;
+    fetch('/api/gericht.php?id=' + encodeURIComponent(id)).then(r => r.json()).then(d => {
+        if (!d.ok || g !== _currentGericht) return;
+        const summe = k => d.gericht.zutaten.reduce((s, z) => s + z.menge_g * z[k] / 100, 0);
+        g.makros = { eiweiss: summe('eiweiss_100g'), fett: summe('fett_100g'), kh: summe('kh_100g') };
+        updateGerichtPreview();
+    }).catch(() => {});
     // Gramm-Modus nur anbieten wenn Gesamtgewicht bekannt
     document.getElementById('geModeGramm').style.display =
         _currentGericht.gewichtGesamt > 0 ? 'block' : 'none';
@@ -2299,6 +2419,13 @@ function updateGerichtPreview() {
     document.getElementById('geKcalPreview').textContent = Math.round(kcal);
     document.getElementById('geBtnKcal').textContent     = Math.round(kcal);
     updateDanach('geAfter', Math.round(kcal));
+    // Makros für die gewählte Menge
+    const m = _currentGericht.makros;
+    const anteil = _currentGericht.kcalGesamt > 0 ? kcal / _currentGericht.kcalGesamt : 0;
+    ['eiweiss', 'fett', 'kh'].forEach(k => {
+        document.getElementById('ge' + k[0].toUpperCase() + k.slice(1)).textContent =
+            m ? Math.round(m[k] * anteil) + 'g' : '–';
+    });
 }
 function closeGerichtEintragenModal() {
     document.getElementById('gerichtEintragenModal').classList.remove('visible');
@@ -2341,28 +2468,35 @@ document.getElementById('btnGerichtVerwerfen').addEventListener('click', closeGe
 document.getElementById('gerichtEintragenModal').addEventListener('click', function(e) {
     if (e.target === this) closeGerichtEintragenModal();
 });
-document.getElementById('gerichtEintragenModal').addEventListener('click', function(e) {
-    if (e.target === this) closeGerichtEintragenModal();
-});
 
+// Gesperrt während des Speicherns (kein doppeltes Eintragen); bei Fehler
+// bleibt das Sheet offen, Meldung darüber, nochmal tippen = neuer Versuch.
 document.getElementById('btnGerichtEintragen').addEventListener('click', async () => {
     if (!_currentGericht) return;
+    const btn    = document.getElementById('btnGerichtEintragen');
+    const fehler = document.getElementById('geFehler');
+    if (btn.disabled) return;
+    const g     = _currentGericht;
     const val   = parseFloat(document.getElementById('gerichtEintragenPortionen').value) || 1;
-    const datum = buchungsDatum();
-    const payload = { gericht_id: _currentGericht.id, datum };
+    const kcal  = parseFloat(document.getElementById('geKcalPreview').textContent) || 0;
+    const payload = { gericht_id: g.id, datum: buchungsDatum() };
     if (_gerichtModus === 'gramm') payload.menge_g = val;
     else                           payload.portionen = val;
-    const r = await fetch('/api/gericht.php?action=eintragen', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-    });
-    const d = await r.json();
-    closeGerichtEintragenModal();
-    if (d.ok) {
-        showToast(istMorgen() ? `Für morgen eingetragen (${d.eingetragen} Zutaten)` : `Gericht eingetragen (${d.eingetragen} Zutaten)`);
-        nachBuchung(800);
-    } else showToast('Fehler: ' + (d.error || 'Unbekannt'));
+    btn.disabled = true;
+    fehler.hidden = true;
+    try {
+        const d = await apiJson('/api/gericht.php?action=eintragen', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const menge = _gerichtModus === 'gramm' ? fmtZahl(val) + ' g'
+                    : fmtZahl(val) + ' Portion' + (val !== 1 ? 'en' : '');
+        nachEintrag(g.name + ' ' + menge, kcal, d.ids || []);
+    } catch (e) {
+        fehler.textContent = e.message;
+        fehler.hidden = false;
+    } finally { btn.disabled = false; }
 });
 
 loadTopGerichte();
