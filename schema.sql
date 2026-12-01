@@ -192,6 +192,7 @@ CREATE TABLE IF NOT EXISTS gerichte (
     user_id     INT          NOT NULL,
     name        VARCHAR(255) NOT NULL,
     portionen   DECIMAL(4,1) NOT NULL DEFAULT 1,
+    gewicht_gekocht_g DECIMAL(8,1) NULL DEFAULT NULL,   -- Gewicht nach dem Kochen (optional)
     erstellt_am TIMESTAMP    DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -254,6 +255,10 @@ ALTER TABLE profil ADD COLUMN IF NOT EXISTS startseite VARCHAR(20) DEFAULT 'heut
 
 -- 12. Schrittlänge für die Schritte-API (NULL = automatisch aus Körpergröße):
 ALTER TABLE profil ADD COLUMN IF NOT EXISTS schrittlaenge_cm DECIMAL(4,1) DEFAULT NULL AFTER startseite;
+
+-- 13. Gewicht eines Gerichts nach dem Kochen (NULL = unbekannt). Ist es
+--     gesetzt, bezieht sich das Buchen in Gramm auf das gekochte Gewicht:
+ALTER TABLE gerichte ADD COLUMN IF NOT EXISTS gewicht_gekocht_g DECIMAL(8,1) NULL DEFAULT NULL AFTER portionen;
 
 -- ─── Optional: Diagnose-Protokoll des Nährwertscans ─────────────────────────
 -- Nur genutzt, wenn in config.php define('OCR_LOG', true) gesetzt ist;

@@ -1122,6 +1122,9 @@ a { color: var(--accent); }
     background: rgba(0,0,0,.72);
     -webkit-backdrop-filter: blur(4px);
     backdrop-filter: blur(4px);
+    /* Offene Tastatur (--kb): unten sitzende Sheets (display:flex) rücken über
+       sie; .sheet--abs positioniert sich selbst und bleibt davon unberührt */
+    padding-bottom: var(--kb, 0px);
 }
 .sheet--abs {
     position: absolute; left: 0; right: 0; bottom: var(--kb, 0px);
@@ -1197,12 +1200,50 @@ a { color: var(--accent); }
 .sheet .scan-btn, .pf-card .scan-btn { width: 100%; margin-left: 0; margin-right: 0; }
 
 /* ── Gerichte ────────────────────────────────────────────────────── */
-.swipe-action-duplicate { background: var(--carb); color: #160b33 !important; width: 4.5rem !important; }
-.swipe-action-share { width: 4.5rem !important; }
+.gerichte-suche { margin: .35rem .85rem .6rem; }
+.gericht-row .list-row__title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gericht-row .tl-kcal small { display: block; text-align: right; }
+.gericht-row:focus-visible { outline-offset: -2px; border-radius: var(--radius); }
+/* Nach dem Speichern kurz aufleuchten, dann zurück in die Fläche */
+.gericht-row.is-gespeichert, .zutat-row.is-neu { animation: gerichtGespeichert 1.8s cubic-bezier(.22,1,.36,1); }
+@keyframes gerichtGespeichert { from { background: var(--accent-soft); } to { background: transparent; } }
+.gerichte-leer-suche { margin: .5rem 1.2rem; font-size: .88rem; color: var(--muted); }
+.gerichte-hinweis {
+    display: flex; align-items: center; gap: .4rem;
+    margin: .2rem 1.2rem 1rem; font-size: .8rem; color: var(--muted);
+}
+
+/* Sheet: Inhalt scrollt, „Gericht speichern“ bleibt unten stehen */
+.gericht-sheet { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.gericht-sheet::before { margin: .5rem auto .3rem; flex-shrink: 0; }
+.gericht-sheet__body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: .3rem 1.1rem 1rem; }
+.gericht-sheet__foot {
+    flex-shrink: 0; border-top: 1px solid var(--border); background: var(--surface);
+    padding: .75rem 1.1rem calc(.9rem + env(safe-area-inset-bottom, 0px));
+}
+.gericht-sheet__foot .feld-fehler:not(:empty) { margin: 0 0 .55rem; }
+.gericht-portionen { display: flex; align-items: flex-end; gap: .75rem; margin-bottom: 1.1rem; }
+.gericht-portionen__feld { flex: 0 0 8.5rem; }
+.gericht-portionen__wert { flex: 1; text-align: right; padding-bottom: .55rem; font-variant-numeric: tabular-nums; }
+.gericht-portionen__wert b { font-size: 1.3rem; font-weight: 700; }
+.gericht-portionen__wert small { font-size: .78rem; color: var(--muted); }
+.gericht-summe { background: var(--surface2); border-radius: 14px; padding: .55rem .85rem .7rem; margin-bottom: 1rem; }
+.gericht-summe__zeile { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 2.3rem; font-size: .88rem; color: var(--muted); }
+.gericht-summe__zeile b { color: var(--text); font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.gericht-summe__zeile small { font-size: .75rem; color: var(--muted); font-weight: 500; }
+.gericht-summe__zeile label { margin: 0; }
+.gericht-summe__opt { color: var(--faint); }
+.gericht-summe__eingabe { display: flex; align-items: center; gap: .4rem; }
+.gericht-summe__eingabe .kt-input { width: 5.5rem; min-height: 2.75rem; padding: .35rem .5rem; text-align: center; background: var(--surface); font-variant-numeric: tabular-nums; }
+.gericht-summe__hinweis { margin: .3rem 0 0; font-size: .75rem; line-height: 1.4; color: var(--muted); }
+.gericht-aktionen { display: grid; grid-template-columns: repeat(3, 1fr); gap: .45rem; margin-bottom: .25rem; }
+.gericht-aktionen .scan-btn { margin: 0; padding: .6rem .3rem; min-height: 3.6rem; font-size: .8rem; font-weight: 600; }
+.gericht-verwerfen__frage { margin: 0 0 .55rem; font-weight: 600; text-align: center; }
+.gericht-verwerfen__knoepfe { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
 .zutaten-list { background: var(--surface2); border-radius: 14px; margin-bottom: .75rem; overflow: hidden; }
-.zutat-row { display: flex; align-items: center; gap: .5rem; padding: .45rem .5rem .45rem .85rem; min-height: 3.2rem; }
+.zutat-row { display: flex; align-items: center; gap: .5rem; padding: .4rem .25rem .4rem .85rem; min-height: 3.4rem; }
 .zutat-row + .zutat-row { border-top: 1px solid var(--border); }
-.zutat-row .kt-input { width: 4.8rem; min-height: 2.5rem; padding: .35rem .5rem; text-align: center; background: var(--surface); font-size: 1rem; }
+.zutat-row .kt-input { width: 4.8rem; min-height: 2.75rem; padding: .35rem .5rem; text-align: center; background: var(--surface); font-size: 1rem; font-variant-numeric: tabular-nums; }
 .code-box {
     background: var(--surface2); border: 1px solid var(--border); border-radius: 12px;
     padding: .65rem .75rem; font-size: .72rem; line-height: 1.45; color: var(--text);
@@ -1364,7 +1405,7 @@ a { color: var(--accent); }
 .big-input input::placeholder { color: var(--faint); opacity: 1; }
 .big-input:has(input[aria-invalid="true"]) { border-color: var(--danger); }
 .big-input span { color: var(--muted); }
-.kt-input[aria-invalid="true"] { border-color: var(--danger); }
+.kt-input[aria-invalid="true"], .form-control[aria-invalid="true"] { border-color: var(--danger); }
 .feld-fehler { font-size: .8rem; color: var(--danger); }
 .feld-fehler:not(:empty) { margin-top: .4rem; }
 

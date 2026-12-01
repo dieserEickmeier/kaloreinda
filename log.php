@@ -64,6 +64,30 @@ renderHeader('Erfassen', 'log');
 .keine-treffer .btn-row { display: flex; gap: .5rem; margin-top: .6rem; }
 .keine-treffer .scan-btn { margin: 0; flex: 1; width: auto; min-height: 2.75rem; padding: .6rem .5rem; font-size: .85rem; white-space: nowrap; }
 .ge-fehler { color: var(--danger); font-size: .85rem; margin: 0 0 .5rem; text-align: center; }
+/* Häufige Gerichte: „Alle“ klappt die Liste auf, „Gerichte verwalten“ darunter */
+button.section-link { background: none; border: none; padding: 0; font-family: var(--font); cursor: pointer; }
+.gerichte-verwalten { display: block; width: fit-content; margin: .35rem .85rem 0 auto; padding: .7rem 0; font-size: .85rem; color: var(--muted); text-decoration: none; }
+.gerichte-verwalten i { font-size: .75rem; }
+/* Pick-Modus: Leiste „2 Zutaten gewählt · Fertig“ über der Navigation
+   (gleiche Lage und Fläche wie die Buchungsleiste, unter den Sheets) */
+.pick-leiste {
+    position: fixed; z-index: 300; left: 50%; transform: translateX(-50%);
+    bottom: calc(var(--nav-h) + var(--safe-bottom) + .5rem);
+    width: calc(100% - 1.7rem); max-width: calc(480px - 1.7rem);
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 16px;
+    padding: .45rem .45rem .45rem .9rem; display: flex; align-items: center; gap: .25rem;
+}
+.pick-leiste[hidden] { display: none; }
+.pick-leiste__text { flex: 1; min-width: 0; margin: 0; font-size: .88rem; line-height: 1.3; }
+.pick-leiste__text b { font-weight: 600; }
+.pick-leiste__text span { display: block; color: var(--muted); font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pick-leiste__undo {
+    flex-shrink: 0; min-height: 2.75rem; padding: 0 .6rem; border: none; border-radius: 12px; background: transparent;
+    color: var(--accent); font: 600 .85rem var(--font); cursor: pointer;
+}
+.pick-leiste__undo:active { background: var(--surface3); }
+.pick-leiste .scan-btn { width: auto; min-height: 2.75rem; margin: 0; padding: .55rem 1.1rem; font-size: .95rem; flex-shrink: 0; }
+body.mit-pick-leiste { padding-bottom: calc(var(--nav-h) + var(--safe-bottom) + 4.5rem); }
 </style>
 <?php if ($pickMode): ?>
 <div class="pick-banner">
@@ -74,11 +98,13 @@ renderHeader('Erfassen', 'log');
 
 <!-- ── Erfassen-Aktionen ───────────────────────────────────────── -->
 <div class="log-actions">
-    <div class="action-row">
+    <div class="action-row"<?= $pickMode ? ' style="grid-template-columns:repeat(3,1fr);"' : '' ?>>
         <!-- Reihenfolge nach Nutzung -->
+        <?php if (!$pickMode): /* bucht direkt ins Tagebuch – nicht als Zutat */ ?>
         <button id="ddSchnell" class="action-tile" type="button">
             <i class="bi bi-plus-slash-minus" style="color:var(--quick);"></i><span>Schneller<br>Eintrag</span>
         </button>
+        <?php endif; ?>
         <button id="btnOcrScan" class="action-tile" type="button">
             <i class="bi bi-body-text"></i><span>Nährwerte<br>scannen</span>
         </button>
@@ -114,12 +140,14 @@ renderHeader('Erfassen', 'log');
 <div class="log-search">
     <div class="search-field">
         <i class="bi bi-search"></i>
-        <input type="search" id="searchInput" placeholder="Lebensmittel &amp; Gerichte suchen…"
+        <input type="search" id="searchInput" placeholder="<?= $pickMode ? 'Lebensmittel suchen…' : 'Lebensmittel &amp; Gerichte suchen…' ?>"
                autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Suchen">
-        <span class="kt-info-inline" style="flex-shrink:0;"><button class="kt-info-btn" type="button" aria-label="Info"><i class="bi bi-info-circle"></i></button><div class="kt-tooltip" style="right:0;left:auto;top:calc(100% + .3rem);">Sucht in allem, was du gescannt oder angelegt hast, und in deinen Gerichten.<br><br>
+        <span class="kt-info-inline" style="flex-shrink:0;"><button class="kt-info-btn" type="button" aria-label="Info"><i class="bi bi-info-circle"></i></button><div class="kt-tooltip" style="right:0;left:auto;top:calc(100% + .3rem);"><?php if ($pickMode): ?>Sucht in allem, was du gescannt oder angelegt hast. Gerichte können keine Zutat sein.<br><br>
+Gescannte Produkte sehen alle; manuell angelegte nur du.
+<?php else: ?>Sucht in allem, was du gescannt oder angelegt hast, und in deinen Gerichten.<br><br>
 <strong>Häufige</strong> Lebensmittel und Gerichte stehen danach sortiert, wie oft du sie einträgst.<br><br>
 Gescannte Produkte sehen alle; manuell angelegte und Gerichte nur du. Ein schneller Eintrag wird nicht als Produkt gespeichert.
-</div></span>
+<?php endif; ?></div></span>
     </div>
     <div id="searchResults" class="list-tile d-none" style="margin:.6rem 0 0;"></div>
 </div>
@@ -133,10 +161,11 @@ Gescannte Produkte sehen alle; manuell angelegte und Gerichte nur du. Ein schnel
 <?php if (!$pickMode): ?>
 <!-- ── Häufige Gerichte ───────────────────────────────────────── -->
 <div id="gerichteSectionWrapper">
-    <div class="section-label"><span>Häufige Gerichte</span><a href="/gerichte.php" data-tag-link class="section-link">Alle <i class="bi bi-chevron-right"></i></a></div>
+    <div class="section-label"><span id="gerichteLabel">Häufige Gerichte</span><button type="button" id="btnGerichteAlle" class="section-link" aria-expanded="false" aria-controls="topGerichteChips" hidden>Alle <i class="bi bi-chevron-right" aria-hidden="true"></i></button></div>
     <div id="topGerichteChips" class="pick-grid pick-grid--1">
         <span class="pick-empty">Wird geladen…</span>
     </div>
+    <a href="/gerichte.php" class="gerichte-verwalten">Gerichte verwalten <i class="bi bi-chevron-right" aria-hidden="true"></i></a>
 </div>
 <?php endif; ?>
 
@@ -179,7 +208,7 @@ Gescannte Produkte sehen alle; manuell angelegte und Gerichte nur du. Ein schnel
     <!-- Modus-Umschalter: Portionen oder Gramm -->
     <div class="pf-portion-wrap" style="display:flex;">
         <button type="button" id="geModeGramm" onclick="setGerichtModus('gramm')" class="portion-toggle">
-            Gramm
+            Gramm (roh)
         </button>
         <button type="button" id="geModePortion" onclick="setGerichtModus('portion')" class="portion-toggle active">
             Portionen
@@ -445,7 +474,7 @@ Gescannte Produkte sehen alle; manuell angelegte und Gerichte nur du. Ein schnel
         <!-- Menge + Portionsgröße -->
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;" class="mb-4">
             <div>
-                <label class="form-label" for="ocrMenge">Gegessen (g)</label>
+                <label class="form-label" for="ocrMenge"><?= $pickMode ? 'Menge im Gericht (g)' : 'Gegessen (g)' ?></label>
                 <input type="number" id="ocrMenge" class="form-control"
                        placeholder="100" value="100" min="1" step="1" inputmode="decimal">
             </div>
@@ -636,6 +665,15 @@ Gescannte Produkte sehen alle; manuell angelegte und Gerichte nur du. Ein schnel
     </div>
 </div>
 
+<?php if ($pickMode): ?>
+<!-- ── Pick-Modus: gewählte Zutaten sammeln, „Fertig“ zurück zum Gericht ── -->
+<div id="pickLeiste" class="pick-leiste" hidden>
+    <p class="pick-leiste__text" role="status" aria-live="polite"><i class="bi bi-check2" aria-hidden="true"></i> <b id="pickAnzahl"></b><span id="pickLetzte"></span></p>
+    <button type="button" class="pick-leiste__undo" id="btnPickRueckgaengig">Rückgängig</button>
+    <button type="button" class="scan-btn" id="btnPickFertig">Fertig</button>
+</div>
+<?php endif; ?>
+
 <!-- ── Toast ─────────────────────────────────────────────────── -->
 <div class="toast-container position-fixed bottom-0 start-50 translate-middle-x mb-5 pb-4">
     <div id="toast" class="toast align-items-center text-bg-dark border-0" role="alert">
@@ -717,17 +755,64 @@ function seiteZuruecksetzen() {
 }
 const fmtZahl = n => Number(n).toLocaleString('de-DE', { maximumFractionDigits: 1 });
 
-// Zutat zurück an gerichte.php geben: dort liegt der Gericht-Entwurf in
-// sessionStorage (s. goScanZutat() dort), das Ergebnis kommt genauso zurück.
+// Zutaten für gerichte.php sammeln: dort liegt der Gericht-Entwurf in
+// sessionStorage (s. goScanZutat() dort). Jede übernommene Zutat kommt in das
+// Array kt_pick_results (gleiche Form wie früher das einzelne kt_pick_result);
+// man bleibt hier und wählt die nächste. „Fertig“ geht mit
+// ?pickedZutat=1 zurück, gerichte.php übernimmt alle und leert das Array.
+// Wer über die Navigation weggeht, behält die gesammelten Zutaten.
+const PICK_KEY = 'kt_pick_results';
+function pickListe() {
+    try {
+        const l = JSON.parse(sessionStorage.getItem(PICK_KEY) || '[]');
+        return Array.isArray(l) ? l : [];
+    } catch (e) { return []; }
+}
+function pickListeSpeichern(l) {
+    try {
+        if (l.length) sessionStorage.setItem(PICK_KEY, JSON.stringify(l));
+        else sessionStorage.removeItem(PICK_KEY);
+        return true;
+    } catch (e) { return false; }
+}
+function pickLeisteZeigen() {
+    const el = document.getElementById('pickLeiste');
+    if (!el) return;
+    const l = pickListe();
+    el.hidden = !l.length;
+    document.body.classList.toggle('mit-pick-leiste', l.length > 0);
+    if (!l.length) return;
+    document.getElementById('pickAnzahl').textContent =
+        l.length + (l.length === 1 ? ' Zutat gewählt' : ' Zutaten gewählt');
+    const z = l[l.length - 1];
+    document.getElementById('pickLetzte').textContent = z.name + ' · ' + fmtZahl(z.menge_g) + ' g';
+}
 function returnPickedZutat(zutat) {
-    sessionStorage.setItem('kt_pick_result', JSON.stringify(zutat));
-    location.href = '/gerichte.php?pickedZutat=1';
+    const l = pickListe();
+    l.push(zutat);
+    if (!pickListeSpeichern(l)) { showToast('Zutat konnte nicht gemerkt werden – bitte nochmal versuchen.'); return; }
+    seiteZuruecksetzen();
+    pickLeisteZeigen();
 }
 function returnPickCancel() {
-    location.href = '/gerichte.php';
+    // Abbrechen verwirft nur die hier gewählten Zutaten, der Entwurf bleibt
+    pickListeSpeichern([]);
+    location.href = sessionStorage.getItem('kt_gericht_draft') ? '/gerichte.php?pickedZutat=1' : '/gerichte.php';
 }
 if (pickMode) {
     document.getElementById('btnPickAbbrechen').addEventListener('click', returnPickCancel);
+    document.getElementById('btnPickFertig').addEventListener('click', () => {
+        location.href = '/gerichte.php?pickedZutat=1';
+    });
+    document.getElementById('btnPickRueckgaengig').addEventListener('click', () => {
+        const l = pickListe();
+        const z = l.pop();
+        pickListeSpeichern(l);
+        pickLeisteZeigen();
+        if (z) showToast('„' + z.name + '“ entfernt');
+        if (!l.length) document.getElementById('searchInput').focus();
+    });
+    pickLeisteZeigen();
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────
@@ -741,16 +826,20 @@ function escHtml(s) {
             .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
-// Argumente für openGerichtEintragen(...) in einem onclick-Attribut.
-// Der Name wird als JSON-String-Literal übergeben und das Ganze HTML-escaped:
-// Der Browser dekodiert Entities im Attribut VOR der JS-Ausführung, ein
-// bloßes escHtml('...') innerhalb von '…' schützt daher nicht vor Ausbruch.
-function gerichtArgs(g) {
-    return escHtml([
-        Number(g.id) || 0, JSON.stringify(String(g.name ?? '')), Number(g.portionen) || 0,
-        Number(g.kcal_gesamt) || 0, Number(g.gewicht_gesamt) || 0,
-    ].join(','));
-}
+// Gericht-Knöpfe (Häufige Gerichte, Suche) tragen nur data-gericht="id";
+// die Daten kommen aus der geladenen Liste (gerichteListe()), nicht aus dem
+// HTML – so kann ein Name nie aus einem onclick-Attribut ausbrechen.
+document.addEventListener('click', async e => {
+    const btn = e.target.closest('[data-gericht]');
+    if (!btn) return;
+    const g = (await gerichteListe()).find(x => String(x.id) === btn.dataset.gericht);
+    if (!g || pickMode) return;
+    if (btn.closest('#searchResults')) {
+        document.getElementById('searchInput').value = '';
+        document.getElementById('searchResults').classList.add('d-none');
+    }
+    openGerichtEintragen(g);
+});
 
 function showProduct(p) {
     currentProduct = p;
@@ -762,12 +851,13 @@ function showProduct(p) {
     document.getElementById('pfFett').textContent    = Math.round(p.fett_100g) + 'g';
     document.getElementById('pfKh').textContent      = Math.round(p.kh_100g) + 'g';
     // Vorwahl: zuletzt gegessene Menge in g (wie auf der Kachel „zuletzt 150 g“),
-    // sonst 1 Portion (falls bekannt), sonst 100 g
-    const letzte  = parseFloat(p.letzte_menge_g) || 0;
+    // sonst 1 Portion (falls bekannt), sonst 100 g. Als Zutat immer 100 g –
+    // die gegessene Menge sagt nichts über die Menge im Gericht.
+    const letzte  = pickMode ? 0 : (parseFloat(p.letzte_menge_g) || 0);
     const portion = parseFloat(p.portion_g) || 0;
     document.getElementById('mengeInput').value = letzte || 100;
     setupPortionToggle(portion || null, 'mengeInput');
-    if (!letzte && portion > 0) document.getElementById('togglePortion').onclick();
+    if (!letzte && portion > 0 && !pickMode) document.getElementById('togglePortion').onclick();
     updateKcalPreview();
     document.getElementById('productFound').classList.add('visible');
     document.getElementById('notFound').classList.add('d-none');
@@ -900,7 +990,7 @@ async function loadTop5() {
         container.innerHTML = d.results.map(p => `
             <button type="button" class="pick-tile" onclick="selectProduct(${escHtml(JSON.stringify(p))})">
                 <b>${escHtml(p.name)}</b>
-                <small>${parseFloat(p.letzte_menge_g) > 0
+                <small>${!pickMode && parseFloat(p.letzte_menge_g) > 0
                     ? 'zuletzt ' + fmtZahl(p.letzte_menge_g) + ' g · ' + Math.round(p.kcal_100g * p.letzte_menge_g / 100) + ' kcal'
                     : Math.round(p.kcal_100g) + ' kcal/100 g'}</small>
             </button>`).join('');
@@ -964,7 +1054,7 @@ async function doSearch(q) {
             html += `<div class="list-group-label">Gerichte</div>`;
             html += gerichte.map(g => {
                 const kcal = g.kcal_gesamt ? Math.round(g.kcal_gesamt / Math.max(1, g.portionen)) : 0;
-                return `<button type="button" class="list-row" onclick="openGerichtEintragen(${gerichtArgs(g)});document.getElementById('searchInput').value='';document.getElementById('searchResults').classList.add('d-none');">
+                return `<button type="button" class="list-row" data-gericht="${Number(g.id)}">
                             <span class="tl-dot src-dish"></span>
                             <span class="list-row__text"><span class="list-row__title text-truncate">${escHtml(g.name)}</span></span>
                             <span class="list-row__end">${kcal} kcal/P</span>
@@ -994,6 +1084,7 @@ async function doSearch(q) {
 
 // ── Manuelles Modal ──────────────────────────────────────────────────────
 function openSchnellModal(name) {
+    if (pickMode) { openManualModal(name); return; }   // bucht ins Tagebuch – im Pick-Modus nie
     document.getElementById('sfName').value    = typeof name === 'string' ? name : '';
     document.getElementById('sfKcal').value    = '';
     document.getElementById('sfEiweiss').value = '';
@@ -1015,6 +1106,7 @@ document.getElementById('sfKcal').addEventListener('input', () => {
 });
 
 document.getElementById('btnSchnellSpeichern').addEventListener('click', async () => {
+    if (pickMode) return;
     const kcal = parseFloat(document.getElementById('sfKcal').value);
     if (!kcal)  { showToast('Bitte Kalorien eingeben'); return; }
 
@@ -1073,7 +1165,7 @@ document.getElementById('btnOcrScan').addEventListener('click', () => {
 });
 
 // ── Dropdown-Einträge ─────────────────────────────────────────────────────
-document.getElementById('ddSchnell').addEventListener('click', openSchnellModal);
+document.getElementById('ddSchnell')?.addEventListener('click', openSchnellModal);
 document.getElementById('ddManuell').addEventListener('click', openManualModal);
 
 // ── OCR Nährwerte Scanner (ppu-paddle-ocr + PP-OCRv6 tiny) ───────────────
@@ -1984,6 +2076,7 @@ async function ocrSave(nurAnlegen = false) {
 
     // Pick-Modus: nur als Zutat zurückgeben, kein Produkt anlegen, kein Tageseintrag
     if (pickMode) {
+        btn.disabled = false;
         returnPickedZutat({
             produkt_id:   null,
             name,
@@ -2252,6 +2345,7 @@ document.getElementById('btnEintragen').addEventListener('click', async () => {
 
     // Pick-Modus: nicht als Tageseintrag buchen, sondern als Zutat zurückgeben
     if (pickMode) {
+        btn.disabled = false;
         returnPickedZutat({
             produkt_id:   currentProduct.id || null,
             name:         currentProduct.name,
@@ -2332,60 +2426,113 @@ let _currentGericht = null;
 
 
 
+// Zugeklappt: die 4 häufigsten (ohne unbenutzte Kopien); „Alle“ zeigt hier
+// sämtliche Gerichte nach Nutzung – gebucht wird jedes Gericht auf Erfassen,
+// die Seite Gerichte ist nur noch zum Verwalten da.
+let _gerichteAlle = false;
 async function loadTopGerichte() {
     const container = document.getElementById('topGerichteChips');
     if (!container) return; // Pick-Modus: Sektion nicht im DOM
+    const alle   = await gerichteListe();
     // Unbenutzte Kopien („… (Kopie)“) gehören nicht zu den häufigen
-    const gerichte = (await gerichteListe())
-        .filter(g => !/\(Kopie\)$/.test(g.name) || Number(g.nutzung) > 0);
-    if (!gerichte.length) {
+    const haeufige = alle.filter(g => !/\(Kopie\)$/.test(g.name) || Number(g.nutzung) > 0).slice(0, 4);
+    if (!alle.length) {
         container.innerHTML = '<span class="pick-empty">Noch keine Gerichte angelegt.</span>';
         document.getElementById('gerichteSectionWrapper').style.display = 'none';
         return;
     }
-    const top4 = gerichte.slice(0, 4);
-    container.innerHTML = top4.map(g => {
+    const mehr = alle.length > haeufige.length;
+    if (!mehr) _gerichteAlle = false;
+    const liste = _gerichteAlle ? alle : haeufige;
+    const btn = document.getElementById('btnGerichteAlle');
+    btn.hidden = !mehr;
+    btn.setAttribute('aria-expanded', _gerichteAlle ? 'true' : 'false');
+    btn.innerHTML = _gerichteAlle
+        ? 'Weniger <i class="bi bi-chevron-up" aria-hidden="true"></i>'
+        : 'Alle ' + alle.length + ' <i class="bi bi-chevron-down" aria-hidden="true"></i>';
+    document.getElementById('gerichteLabel').textContent = _gerichteAlle ? 'Alle Gerichte' : 'Häufige Gerichte';
+    container.innerHTML = liste.map(g => {
         const kcal = g.kcal_gesamt ? Math.round(g.kcal_gesamt / Math.max(1, g.portionen)) : '?';
-        return `<button type="button" class="pick-tile pick-tile--row" onclick="openGerichtEintragen(${gerichtArgs(g)})">
+        return `<button type="button" class="pick-tile pick-tile--row" data-gericht="${Number(g.id)}">
                     <span class="tl-dot src-dish"></span>
                     <b>${escHtml(g.name)}</b>
                     <small>${kcal} kcal / Portion</small>
                 </button>`;
     }).join('');
 }
+document.getElementById('btnGerichteAlle')?.addEventListener('click', () => {
+    _gerichteAlle = !_gerichteAlle;
+    loadTopGerichte();
+});
 
 let _gerichtModus = 'portion';
 
-function openGerichtEintragen(id, name, portionen, kcalGesamt, gewichtGesamt) {
-    _currentGericht = { id, name, portionen, kcalGesamt, gewichtGesamt: parseFloat(gewichtGesamt) || 0, makros: null };
-    document.getElementById('gerichtEintragenName').textContent = name;
+// Zuletzt gebuchte Menge je Gericht (Portionen oder Gramm) – wird vorgewählt
+const geMerkKey = id => 'kt_gericht_menge_' + id;
+function geGemerkt(id) {
+    try {
+        const m = JSON.parse(localStorage.getItem(geMerkKey(id)) || 'null');
+        return m && (m.modus === 'portion' || m.modus === 'gramm') && parseFloat(m.wert) > 0 ? m : null;
+    } catch (e) { return null; }
+}
+function geMerken(id, modus, wert) {
+    try { localStorage.setItem(geMerkKey(id), JSON.stringify({ modus, wert })); } catch (e) {}
+}
+
+// g = Gericht aus der Liste (api/gericht.php). Gebucht in Gramm wird – wie auf
+// dem Server – gegen das Gewicht gekocht gerechnet, wenn es eingetragen ist,
+// sonst gegen das Rohgewicht aller Zutaten.
+function openGerichtEintragen(g) {
+    const portionen = Number(g.portionen) || 1;
+    const kcalGesamt = parseFloat(g.kcal_gesamt) || 0;
+    const roh     = parseFloat(g.gewicht_roh_g ?? g.gewicht_gesamt) || 0;
+    const gekocht = parseFloat(g.gewicht_gekocht_g ?? null) || 0;
+    _currentGericht = {
+        id: Number(g.id), name: String(g.name ?? ''), portionen, kcalGesamt,
+        gekocht: gekocht > 0, basisG: gekocht > 0 ? gekocht : roh, makros: null,
+    };
+    document.getElementById('gerichtEintragenName').textContent = _currentGericht.name;
     document.getElementById('gerichtEintragenInfo').textContent =
-        'Gericht · ' + portionen + ' Portion' + (portionen !== 1 ? 'en' : '')
-        + ' · ' + Math.round(kcalGesamt).toLocaleString('de-DE') + ' kcal gesamt';
+        'Gericht · ' + fmtZahl(portionen) + ' Portion' + (portionen !== 1 ? 'en' : '')
+        + (gekocht > 0 ? ' · gekocht ' + fmtZahl(gekocht) + ' g'
+           : roh > 0 ? ' · Gesamt roh ' + fmtZahl(roh) + ' g' : '');
+    document.getElementById('geModeGramm').textContent = gekocht > 0 ? 'Gramm (gekocht)' : 'Gramm (roh)';
     document.getElementById('geFehler').hidden = true;
+    document.getElementById('btnGerichtEintragen').disabled = false;
     ctaSetzen('btnGerichtEintragen');
     // Makros stehen nicht in der Liste – Zutaten des Gerichts nachladen
-    const g = _currentGericht;
-    fetch('/api/gericht.php?id=' + encodeURIComponent(id)).then(r => r.json()).then(d => {
-        if (!d.ok || g !== _currentGericht) return;
+    const cg = _currentGericht;
+    fetch('/api/gericht.php?id=' + encodeURIComponent(cg.id)).then(r => r.json()).then(d => {
+        if (!d.ok || cg !== _currentGericht) return;
         const summe = k => d.gericht.zutaten.reduce((s, z) => s + z.menge_g * z[k] / 100, 0);
-        g.makros = { eiweiss: summe('eiweiss_100g'), fett: summe('fett_100g'), kh: summe('kh_100g') };
+        cg.makros = { eiweiss: summe('eiweiss_100g'), fett: summe('fett_100g'), kh: summe('kh_100g') };
         updateGerichtPreview();
     }).catch(() => {});
-    // Gramm-Modus nur anbieten wenn Gesamtgewicht bekannt
-    document.getElementById('geModeGramm').style.display =
-        _currentGericht.gewichtGesamt > 0 ? 'block' : 'none';
-    setGerichtModus('portion');
+    // Vorwahl: zuletzt gebuchte Menge dieses Gerichts, sonst 1 Portion.
+    // Gramm-Modus nur, wenn ein Gewicht bekannt ist.
+    const m = geGemerkt(_currentGericht.id);
+    if (m && m.modus === 'gramm' && _currentGericht.basisG > 0) setGerichtModus('gramm', m.wert);
+    else setGerichtModus('portion', m && m.modus === 'portion' ? m.wert : 1);
     document.getElementById('gerichtEintragenModal').classList.add('visible');
 }
 
-function setGerichtModus(modus) {
-    _gerichtModus = modus;
+// wert: vorzuwählende Menge; ohne wert wird die bisherige Menge umgerechnet
+// (2 Portionen ↔ 2/4 des Gewichts), damit der Wechsel nichts verstellt.
+function setGerichtModus(modus, wert) {
+    const g       = _currentGericht;
     const inp     = document.getElementById('gerichtEintragenPortionen');
     const einheit = document.getElementById('gerichtEintragenEinheit');
     const bP = document.getElementById('geModePortion');
     const bG = document.getElementById('geModeGramm');
-    const gramOk = _currentGericht && _currentGericht.gewichtGesamt > 0;
+    const gramOk = g && g.basisG > 0;
+    if (modus === 'gramm' && !gramOk) modus = 'portion';
+    if (wert === undefined && g && modus !== _gerichtModus) {
+        const alt = parseFloat(inp.value) || 0;
+        if (modus === 'gramm') wert = Math.max(1, Math.round(alt / g.portionen * g.basisG / 5) * 5);
+        else                   wert = Math.max(0.5, Math.round(alt / g.basisG * g.portionen * 2) / 2);
+    }
+    if (wert === undefined && modus === _gerichtModus) wert = parseFloat(inp.value) || undefined;
+    _gerichtModus = modus;
 
     bP.classList.toggle('active', modus === 'portion');
     bG.classList.toggle('active', modus === 'gramm');
@@ -2395,11 +2542,11 @@ function setGerichtModus(modus) {
     document.getElementById('geQuickChipsGramm').style.display   = modus === 'gramm'   ? 'flex' : 'none';
 
     if (modus === 'gramm') {
-        einheit.textContent = 'g';
-        inp.value = 100; inp.min = 1; inp.step = 1;
+        einheit.textContent = g && g.gekocht ? 'g gekocht' : 'g roh';
+        inp.value = wert ?? 100; inp.min = 1; inp.step = 1;
     } else {
         einheit.textContent = 'Portion(en)';
-        inp.value = 1; inp.min = 0.5; inp.step = 0.5;
+        inp.value = wert ?? 1; inp.min = 0.5; inp.step = 0.5;
     }
     syncGeChipsActive();
     updateGerichtPreview();
@@ -2409,8 +2556,8 @@ function updateGerichtPreview() {
     if (!_currentGericht) return;
     const val = parseFloat(document.getElementById('gerichtEintragenPortionen').value) || 0;
     let kcal = 0;
-    if (_gerichtModus === 'gramm' && _currentGericht.gewichtGesamt > 0) {
-        kcal = _currentGericht.kcalGesamt * val / _currentGericht.gewichtGesamt;
+    if (_gerichtModus === 'gramm' && _currentGericht.basisG > 0) {
+        kcal = _currentGericht.kcalGesamt * val / _currentGericht.basisG;
     } else {
         const kcalPro = _currentGericht.portionen > 0
             ? _currentGericht.kcalGesamt / _currentGericht.portionen : 0;
@@ -2472,7 +2619,7 @@ document.getElementById('gerichtEintragenModal').addEventListener('click', funct
 // Gesperrt während des Speicherns (kein doppeltes Eintragen); bei Fehler
 // bleibt das Sheet offen, Meldung darüber, nochmal tippen = neuer Versuch.
 document.getElementById('btnGerichtEintragen').addEventListener('click', async () => {
-    if (!_currentGericht) return;
+    if (!_currentGericht || pickMode) return;
     const btn    = document.getElementById('btnGerichtEintragen');
     const fehler = document.getElementById('geFehler');
     if (btn.disabled) return;
@@ -2492,6 +2639,7 @@ document.getElementById('btnGerichtEintragen').addEventListener('click', async (
         });
         const menge = _gerichtModus === 'gramm' ? fmtZahl(val) + ' g'
                     : fmtZahl(val) + ' Portion' + (val !== 1 ? 'en' : '');
+        geMerken(g.id, _gerichtModus, val);
         nachEintrag(g.name + ' ' + menge, kcal, d.ids || []);
     } catch (e) {
         fehler.textContent = e.message;

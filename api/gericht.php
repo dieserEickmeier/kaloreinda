@@ -7,6 +7,10 @@
  * PUT    /api/gericht.php              – Gericht aktualisieren
  * DELETE /api/gericht.php              – Gericht löschen
  * POST   /api/gericht.php?action=eintragen – Gericht als Einträge buchen
+ *
+ * Jedes Gericht in Liste und Detail trägt zusätzlich
+ *   gewicht_roh_g     – Summe der Zutatenmengen (Zahl)
+ *   gewicht_gekocht_g – Gewicht nach dem Kochen (Zahl oder null)
  */
 require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/db.php';
@@ -44,6 +48,19 @@ function execOrThrow(mysqli_stmt $stmt): void {
     if (!$stmt->execute()) throw new RuntimeException($stmt->error);
 }
 
+// Gewicht gekocht aus dem Request: leer/0 = unbekannt (NULL), sonst > 0
+function gewichtGekocht(array $body): ?float {
+    $v = (float)str_replace(',', '.', (string)($body['gewicht_gekocht_g'] ?? ''));
+    return $v > 0 ? round(min($v, 999999), 1) : null;
+}
+
+// Gewichte als Zahlen (mysqli liefert DECIMAL als String)
+function gewichteAlsZahl(array $g, float $roh): array {
+    $g['gewicht_roh_g']     = round($roh, 1);
+    $g['gewicht_gekocht_g'] = $g['gewicht_gekocht_g'] !== null ? (float)$g['gewicht_gekocht_g'] : null;
+    return $g;
+}
+
 // Zutaten eines Gerichts einfügen (für POST und PUT identisch)
 function insertZutaten(mysqli $db, int $gerichtId, array $zutaten): void {
     $sz = $db->prepare("INSERT INTO gericht_zutaten (gericht_id,produkt_id,name,menge_g,kcal_100g,eiweiss_100g,fett_100g,kh_100g) VALUES (?,?,?,?,?,?,?,?)");
@@ -73,10 +90,11 @@ if ($method === 'GET') {
         $sz = $db->prepare("SELECT * FROM gericht_zutaten WHERE gericht_id=? ORDER BY id");
         $sz->bind_param('i', $id); $sz->execute();
         $g['zutaten'] = $sz->get_result()->fetch_all(MYSQLI_ASSOC);
+        $g = gewichteAlsZahl($g, array_sum(array_map('floatval', array_column($g['zutaten'], 'menge_g'))));
         echo json_encode(['ok'=>true, 'gericht'=>$g]); exit;
     }
-    // Sortierung: 'nutzung' = nach Eintragungs-Häufigkeit (für "Häufige
-    // Gerichte" auf log.php), sonst alphabetisch. Nutzung zählt Buchungen,
+    // Sortierung: 'nutzung' = nach Eintragungs-Häufigkeit (log.php und die
+    // Liste auf gerichte.php), sonst alphabetisch. Nutzung zählt Buchungen,
     // nicht Zutaten-Zeilen: alle Zutaten einer Buchung teilen denselben
     // erstellt_am-Timestamp -> COUNT(DISTINCT erstellt_am).
     $orderBy = ($_GET['sort'] ?? '') === 'nutzung'
@@ -95,7 +113,9 @@ if ($method === 'GET') {
         GROUP BY g.id ORDER BY {$orderBy}
     ");
     $s->bind_param('i', $userId); $s->execute();
-    echo json_encode(['ok'=>true, 'gerichte'=>$s->get_result()->fetch_all(MYSQLI_ASSOC)]); exit;
+    $liste = array_map(fn($g) => gewichteAlsZahl($g, (float)$g['gewicht_gesamt']),
+                       $s->get_result()->fetch_all(MYSQLI_ASSOC));
+    echo json_encode(['ok'=>true, 'gerichte'=>$liste]); exit;
 }
 
 // ─── POST: Gericht anlegen / eintragen ───────────────────────────────────────
@@ -116,17 +136,20 @@ if ($method === 'POST') {
         $zutaten = $sz->get_result()->fetch_all(MYSQLI_ASSOC);
 
         // Faktor entweder aus Portionen ODER aus gegessener Menge in Gramm.
-        // menge_g bezieht sich auf das Gesamtgewicht aller Zutaten (roh).
+        // menge_g bezieht sich auf das gekochte Gewicht des ganzen Gerichts,
+        // falls hinterlegt, sonst auf das Gesamtgewicht aller Zutaten (roh).
+        // Portionen: echte Portionenzahl des Gerichts (auch < 1), wie im Client.
         if (!empty($body['menge_g'])) {
-            $mengeG        = max(1, (float)$body['menge_g']);
-            $gewichtGesamt = array_sum(array_column($zutaten, 'menge_g'));
-            if ($gewichtGesamt <= 0) {
+            $mengeG  = max(1, (float)$body['menge_g']);
+            $gekocht = (float)($g['gewicht_gekocht_g'] ?? 0);
+            $bezug   = $gekocht > 0 ? $gekocht : array_sum(array_map('floatval', array_column($zutaten, 'menge_g')));
+            if ($bezug <= 0) {
                 echo json_encode(['ok'=>false,'error'=>'Gericht hat kein Gewicht']); exit;
             }
-            $faktor = $mengeG / $gewichtGesamt;
+            $faktor = $mengeG / $bezug;
         } else {
             $portionen = max(0.1, (float)($body['portionen'] ?? 1));
-            $faktor    = $portionen / max(1, $g['portionen']);
+            $faktor    = $portionen / max(0.1, (float)$g['portionen']);
         }
         $si     = $db->prepare("
             INSERT INTO eintraege (user_id, produkt_id, gericht_id, name, menge_g, kcal, eiweiss, fett, kh, datum)
@@ -157,16 +180,17 @@ if ($method === 'POST') {
 
     // Neues Gericht anlegen
     $name     = substr(trim($body['name'] ?? ''), 0, 255);
-    $portionen = max(0.5, (float)($body['portionen'] ?? 1));
+    $portionen = min(999, max(0.5, (float)($body['portionen'] ?? 1)));
+    $gekocht  = gewichtGekocht($body);
     $zutaten  = $body['zutaten'] ?? [];
 
     if (!$name || empty($zutaten) || !is_array($zutaten)) {
         echo json_encode(['ok'=>false,'error'=>'Name und mindestens eine Zutat erforderlich']); exit;
     }
 
-    $gerichtId = inTransaction($db, function() use ($db, $userId, $name, $portionen, $zutaten) {
-        $sg = $db->prepare("INSERT INTO gerichte (user_id, name, portionen) VALUES (?,?,?)");
-        $sg->bind_param('isd', $userId, $name, $portionen);
+    $gerichtId = inTransaction($db, function() use ($db, $userId, $name, $portionen, $gekocht, $zutaten) {
+        $sg = $db->prepare("INSERT INTO gerichte (user_id, name, portionen, gewicht_gekocht_g) VALUES (?,?,?,?)");
+        $sg->bind_param('isdd', $userId, $name, $portionen, $gekocht);
         execOrThrow($sg);
         $id = $db->insert_id;
         insertZutaten($db, $id, $zutaten);
@@ -176,11 +200,12 @@ if ($method === 'POST') {
     exit;
 }
 
-// ─── PUT: Gericht umbenennen / Portionen ändern ───────────────────────────────
+// ─── PUT: Gericht umbenennen / Portionen, Gewicht und Zutaten ändern ─────────
 if ($method === 'PUT') {
     $id       = (int)($body['id'] ?? 0);
     $name     = substr(trim($body['name'] ?? ''), 0, 255);
-    $portionen = max(0.5, (float)($body['portionen'] ?? 1));
+    $portionen = min(999, max(0.5, (float)($body['portionen'] ?? 1)));
+    $gekocht  = gewichtGekocht($body);
     $zutaten  = $body['zutaten'] ?? null;
 
     if (!$id) { echo json_encode(['ok'=>false,'error'=>'id fehlt']); exit; }
@@ -194,10 +219,10 @@ if ($method === 'PUT') {
         echo json_encode(['ok'=>false,'error'=>'Nicht gefunden']); exit;
     }
 
-    inTransaction($db, function() use ($db, $id, $userId, $name, $portionen, $zutaten) {
+    inTransaction($db, function() use ($db, $id, $userId, $name, $portionen, $gekocht, $zutaten) {
         if ($name) {
-            $su = $db->prepare("UPDATE gerichte SET name=?, portionen=? WHERE id=? AND user_id=?");
-            $su->bind_param('sdii', $name, $portionen, $id, $userId);
+            $su = $db->prepare("UPDATE gerichte SET name=?, portionen=?, gewicht_gekocht_g=? WHERE id=? AND user_id=?");
+            $su->bind_param('sddii', $name, $portionen, $gekocht, $id, $userId);
             execOrThrow($su);
         }
 
@@ -209,7 +234,7 @@ if ($method === 'PUT') {
             insertZutaten($db, $id, $zutaten);
         }
     });
-    echo json_encode(['ok'=>true]);
+    echo json_encode(['ok'=>true, 'id'=>$id]);
     exit;
 }
 

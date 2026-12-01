@@ -10,41 +10,161 @@ renderHeader('Gerichte', 'gerichte');
 ?>
 
 <?php renderPageHeader('Gerichte',
-    '<button type="button" onclick="openImportModal()" class="icon-btn" aria-label="Gericht importieren"><i class="bi bi-box-arrow-in-down"></i></button>'
-  . '<button type="button" onclick="openGerichtModal()" class="icon-btn icon-btn--accent" aria-label="Neues Gericht"><i class="bi bi-plus-lg"></i></button>',
-    '', '/log.php'); ?>
-<?php renderTagSwitch(buchungsTag()); ?>
-<script>
-// Zurück zu „Erfassen“ behält den gewählten Tag (app.js, setBuchungsTag)
-document.querySelector('.page-header > a.icon-btn')?.setAttribute('data-tag-link', '');
-</script>
+    '<button type="button" onclick="openGerichtModal()" class="icon-btn icon-btn--accent" aria-label="Neues Gericht"><i class="bi bi-plus-lg"></i></button>'); ?>
 
-<!-- ── Gerichtsliste ─────────────────────────────────────────── -->
+<!-- ── Gerichte verwalten: Antippen öffnet das Gericht zum Bearbeiten.
+     Gebucht wird nur in „Erfassen“ (log.php), nicht hier. ─────────── -->
+<div class="gerichte-suche" id="gerichteSucheWrap" hidden>
+    <label class="search-field">
+        <i class="bi bi-search" aria-hidden="true"></i>
+        <input type="search" id="gerichteSuche" placeholder="Gericht suchen" aria-label="Gerichte durchsuchen"
+               autocomplete="off" enterkeyhint="search">
+    </label>
+</div>
+
 <div id="gerichteList" class="list-tile" style="margin-top:.35rem;">
     <div class="log-status" id="gerichteLoading">
         <div class="spinner-border spinner-border-sm spinner-accent"></div>
     </div>
 </div>
+<p class="gerichte-leer-suche" id="gerichteKeinTreffer" role="status" hidden></p>
 
-<!-- ── Modal: Gericht importieren ────────────────────────────── -->
+<p class="gerichte-hinweis">
+    <i class="bi bi-info-circle" aria-hidden="true"></i>
+    Gebucht wird in <a href="/log.php" class="section-link">Erfassen</a>
+</p>
+
+<!-- ── Sheet: Gericht anlegen/bearbeiten ─────────────────────── -->
+<div id="gerichtModal" class="kt-overlay" onclick="if(event.target===this)closeGerichtModal()"
+     style="display:none;align-items:flex-end;justify-content:center;">
+    <div class="sheet gericht-sheet">
+        <div class="gericht-sheet__body" id="gerichtSheetBody">
+            <div class="sheet-head">
+                <h2 id="gerichtModalTitle">Neues Gericht</h2>
+                <button type="button" class="pf-close" onclick="closeGerichtModal()" aria-label="Schließen"><i class="bi bi-x-lg"></i></button>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label" for="gName">Name</label>
+                <input type="text" id="gName" class="form-control" placeholder="z. B. Linsen-Curry"
+                       autocomplete="off" maxlength="255" enterkeyhint="next">
+            </div>
+
+            <div class="gericht-portionen">
+                <div class="gericht-portionen__feld">
+                    <label class="form-label" for="gPortionen">Ergibt Portionen</label>
+                    <input type="text" inputmode="decimal" id="gPortionen" class="form-control" value="1"
+                           autocomplete="off" enterkeyhint="done">
+                </div>
+                <div class="gericht-portionen__wert" aria-live="polite">
+                    <b class="num" id="gKcalPortion">0</b> <small>kcal pro Portion</small>
+                </div>
+            </div>
+
+            <!-- Zutatenliste -->
+            <div class="form-label" id="gZutatenLabel">Zutaten</div>
+            <div id="zutatenList" class="zutaten-list" role="group" aria-labelledby="gZutatenLabel"></div>
+
+            <!-- Zutat hinzufügen: Suche, Barcode, Foto, manuell – alles über Erfassen -->
+            <button type="button" onclick="goScanZutat()" class="scan-btn secondary" style="margin:0 0 .4rem;">
+                <i class="bi bi-plus-lg"></i> Zutat hinzufügen
+            </button>
+            <p class="tile__sub text-center" style="margin:0 0 1rem;">
+                Suche, Barcode, Foto oder manuell – auch mehrere
+            </p>
+            <div class="visually-hidden" aria-live="polite" id="gAnsage"></div>
+
+            <!-- Summen und Gewicht nach dem Kochen -->
+            <div class="gericht-summe">
+                <div class="gericht-summe__zeile">
+                    <span>Gesamt</span>
+                    <b class="num" id="gKcalTotal">0 <small>kcal</small></b>
+                </div>
+                <div class="gericht-summe__zeile">
+                    <span>Gesamtgewicht roh</span>
+                    <b class="num" id="gGewichtRoh">0 <small>g</small></b>
+                </div>
+                <div class="gericht-summe__zeile">
+                    <label for="gGekocht">gekocht <span class="gericht-summe__opt">(optional)</span></label>
+                    <span class="gericht-summe__eingabe">
+                        <input type="text" inputmode="decimal" id="gGekocht" class="kt-input" placeholder="–"
+                               autocomplete="off" enterkeyhint="done" aria-describedby="gGekochtHinweis">
+                        <small>g</small>
+                    </span>
+                </div>
+                <p class="gericht-summe__hinweis" id="gGekochtHinweis">
+                    Gewogen nach dem Kochen – dann bucht Erfassen in Gramm danach
+                </p>
+            </div>
+
+            <!-- Weitere Aktionen (nur beim Bearbeiten) -->
+            <div class="gericht-aktionen" id="gAktionen" hidden>
+                <button type="button" class="scan-btn secondary vertical" onclick="duplicateGericht()">
+                    <i class="bi bi-copy" aria-hidden="true"></i> Duplizieren
+                </button>
+                <button type="button" class="scan-btn secondary vertical" onclick="shareGericht()">
+                    <i class="bi bi-share" aria-hidden="true"></i> Teilen
+                </button>
+                <button type="button" class="scan-btn danger vertical" onclick="deleteGericht()">
+                    <i class="bi bi-trash3" aria-hidden="true"></i> Löschen
+                </button>
+            </div>
+
+            <!-- Import (nur beim Anlegen, bewusst unauffällig) -->
+            <div class="text-center" id="gImportLink">
+                <button type="button" class="btn-link-muted" onclick="closeGerichtModal(openImportModal)">
+                    Geteiltes Gericht importieren
+                </button>
+            </div>
+        </div>
+
+        <div class="gericht-sheet__foot">
+            <div id="gFootNormal">
+                <div id="gFehler" class="feld-fehler" role="alert"></div>
+                <button type="button" id="btnGerichtSpeichern" onclick="saveGericht()" class="scan-btn" style="margin:0;">
+                    Gericht speichern
+                </button>
+            </div>
+            <div id="gFootVerwerfen" class="gericht-verwerfen" hidden>
+                <p class="gericht-verwerfen__frage" id="gVerwerfenFrage">Änderungen verwerfen?</p>
+                <div class="gericht-verwerfen__knoepfe">
+                    <button type="button" class="scan-btn danger" id="btnVerwerfen" style="margin:0;">Verwerfen</button>
+                    <button type="button" class="scan-btn secondary" id="btnWeiterBearbeiten" style="margin:0;">Weiter bearbeiten</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ── Sheet: Gericht importieren ────────────────────────────── -->
 <div id="importModal" class="kt-overlay" style="display:none;">
     <div class="sheet sheet--abs">
         <div class="sheet-head">
             <div>
                 <h2>Gericht importieren</h2>
-                <p class="sheet-sub">
-                    Geteiltes Gericht (JSON) hier einfügen
-                </p>
+                <p class="sheet-sub">Geteiltes Gericht (JSON) hier einfügen</p>
             </div>
             <button type="button" class="pf-close" onclick="closeImportModal()" aria-label="Schließen"><i class="bi bi-x-lg"></i>
             </button>
         </div>
 
+        <label for="importInput" class="visually-hidden">Gericht als JSON</label>
+        <textarea id="importInput" rows="7" class="form-control"
+                  placeholder='{"typ":"kt-gericht", "name":"…", "zutaten":[…]}'
+                  style="font-size:16px;font-family:ui-monospace,monospace;margin-bottom:.75rem;"></textarea>
 
-        <!-- Syntax-Hilfe: Vorlage für KI-Prompts -->
-        <div style="margin-bottom:.75rem;">
-            <button onclick="toggleImportSyntax()" type="button" class="btn-link-muted" style="text-decoration:none;padding:.25rem 0;display:inline-flex;align-items:center;gap:.35rem;">
-                <i class="bi bi-info-circle"></i> Syntax-Beispiel &amp; KI-Vorlage
+        <!-- Live-Vorschau -->
+        <div id="importPreview" class="code-box" role="status" style="display:none;font-family:var(--font);font-size:.85rem;white-space:normal;margin-bottom:1rem;"></div>
+
+        <button id="btnImport" onclick="importGericht()" class="scan-btn mb-2">
+            <i class="bi bi-box-arrow-in-down"></i> Importieren
+        </button>
+
+        <!-- Format und Vorlage für KI-Prompts -->
+        <div>
+            <button onclick="toggleImportSyntax()" type="button" class="btn-link-muted" aria-expanded="false" aria-controls="importSyntaxBox" id="importSyntaxBtn"
+                    style="text-decoration:none;padding:.25rem 0;display:inline-flex;align-items:center;gap:.35rem;">
+                Format &amp; Vorlage
                 <i class="bi bi-chevron-down" id="importSyntaxChevron" style="font-size:.65rem;transition:transform .2s;"></i>
             </button>
             <div id="importSyntaxBox" style="display:none;margin-top:.5rem;">
@@ -59,162 +179,16 @@ document.querySelector('.page-header > a.icon-btn')?.setAttribute('data-tag-link
      "fett_100g": 1.6, "kh_100g": 72}
   ]
 }</pre>
-                <button onclick="copyImportPrompt()" type="button" class="scan-btn secondary" style="margin:0;width:100%;font-size:.88rem;padding:.65rem;min-height:2.75rem;">
-                    <i class="bi bi-clipboard"></i> KI-Vorlage kopieren
+                <button onclick="copyImportPrompt()" type="button" class="scan-btn secondary" style="margin:0;font-size:.88rem;padding:.65rem;min-height:2.75rem;">
+                    <i class="bi bi-clipboard"></i> Vorlage kopieren
                 </button>
                 <div class="tile__sub" style="line-height:1.4;">
-                    Kopiert einen fertigen Prompt: an eine KI schicken, Rezept anhängen,
-                    das JSON aus der Antwort hier einfügen.
+                    Kopiert eine Anleitung mit diesem Format: zusammen mit einem Rezept
+                    an eine KI schicken und das JSON aus der Antwort hier einfügen.
                 </div>
             </div>
         </div>
-
-        <textarea id="importInput" rows="8" class="form-control"
-                  placeholder='{"typ":"kt-gericht", "name":"…", "zutaten":[…]}'
-                  style="font-size:.78rem;font-family:ui-monospace,monospace;margin-bottom:.75rem;"></textarea>
-
-        <!-- Live-Vorschau -->
-        <div id="importPreview" class="code-box" style="display:none;font-family:var(--font);font-size:.85rem;white-space:normal;margin-bottom:1rem;"></div>
-
-        <button id="btnImport" onclick="importGericht()" class="scan-btn mb-2">
-            <i class="bi bi-box-arrow-in-down"></i> Importieren
-        </button>
-        <button onclick="closeImportModal()" class="scan-btn secondary">
-            Abbrechen
-        </button>
     </div>
-</div>
-
-<!-- ── Modal: Gericht anlegen/bearbeiten ─────────────────────── -->
-<div id="gerichtModal" class="kt-overlay" onclick="if(event.target===this)closeGerichtModal()"
-     style="display:none;align-items:flex-end;justify-content:center;">
-    <div class="sheet" style="display:flex;flex-direction:column;padding:0;">
-        <div style="overflow-y:auto;padding:.5rem 1.1rem calc(1.25rem + env(safe-area-inset-bottom,0px));flex:1;">
-
-        <div class="sheet-head">
-            <h2 id="gerichtModalTitle">Neues Gericht</h2>
-            <button type="button" class="pf-close" onclick="closeGerichtModal()" aria-label="Schließen"><i class="bi bi-x-lg"></i>
-            </button>
-        </div>
-
-        <div class="mb-3">
-            <label class="form-label">Name des Gerichts</label>
-            <input type="text" id="gName" class="form-control" placeholder="z.B. Haferflocken-Bowl"
-                  >
-        </div>
-        <div class="mb-4" style="display:flex;align-items:center;gap:.75rem;">
-            <div style="flex:1;">
-                <label class="form-label">Ergibt Portionen</label>
-                <input type="number" id="gPortionen" class="form-control" value="1" min="0.5" step="0.5"
-                      >
-            </div>
-            <div style="flex:1;text-align:center;margin-top:1.4rem;">
-                <div class="tile__sub" style="margin:0;">Gesamt</div>
-                <div style="font-weight:700;font-size:1.3rem;color:var(--accent);" class="num" id="gKcalTotal">0 kcal</div>
-                <div class="tile__sub" style="margin:0;" id="gKcalPortion">0 kcal / Portion</div>
-            </div>
-        </div>
-
-        <!-- Zutatenliste -->
-        <div class="form-label">Zutaten</div>
-        <div id="zutatenList" class="zutaten-list"></div>
-
-        <!-- Zutat hinzufügen -->
-        <div style="margin:0 0 1rem;">
-            <button type="button" onclick="goScanZutat()" class="scan-btn secondary" style="margin:0;width:100%;">
-                <i class="bi bi-plus-lg"></i> Zutat hinzufügen
-            </button>
-            <div class="tile__sub text-center" style="margin-top:.45rem;">
-                Suche, Barcode-Scan, Foto oder manuelle Eingabe – alles an einem Ort
-            </div>
-        </div>
-
-        <button onclick="saveGericht()" class="scan-btn" style="margin:0;width:100%;">
-            <i class="bi bi-check-circle-fill"></i> Gericht speichern
-        </button>
-        </div><!-- end scroll wrapper -->
-    </div>
-</div>
-
-<!-- ── Modal: Gericht eintragen (angeglichen an log.php) ──────── -->
-<div id="gerichtEintragenModal" class="product-found">
-  <div class="pf-card">
-    <div class="pf-head">
-        <div class="pf-head__text">
-            <div id="gerichtEintragenInfo" class="pf-src">–</div>
-            <div id="gerichtEintragenName" class="pf-name">–</div>
-        </div>
-        <button class="pf-close" id="btnGerichtVerwerfen" aria-label="Schließen">
-            <i class="bi bi-x-lg"></i>
-        </button>
-    </div>
-
-    <div class="pf-kcal">
-        <div class="pf-kcal__num" id="geKcalPreview">0</div>
-        <div class="pf-kcal__unit">kcal</div>
-    </div>
-
-    <div class="pf-macros">
-        <div class="pf-macro">
-            <div class="pf-macro__ring" style="--c:var(--accent);"><span id="geKcalPortion">–</span></div>
-            <span class="pf-macro__lab">kcal/Port.</span>
-        </div>
-        <div class="pf-macro">
-            <div class="pf-macro__ring" style="--c:var(--prot);"><span id="geKcalGesamt">–</span></div>
-            <span class="pf-macro__lab">kcal ges.</span>
-        </div>
-        <div class="pf-macro">
-            <div class="pf-macro__ring" style="--c:var(--carb);"><span id="gePortionen">–</span></div>
-            <span class="pf-macro__lab">Portionen</span>
-        </div>
-    </div>
-
-    <!-- Modus-Umschalter: Portionen oder Gramm -->
-    <div class="pf-portion-wrap" style="display:flex;">
-        <button type="button" id="geModeGramm" onclick="setGerichtModus('gramm')" class="portion-toggle">
-            Gramm
-        </button>
-        <button type="button" id="geModePortion" onclick="setGerichtModus('portion')" class="portion-toggle active">
-            Portionen
-        </button>
-    </div>
-
-    <!-- Menge: Stepper + Schnellwahl -->
-    <div class="pf-menge">
-        <button type="button" class="pf-stepper" id="btnGeMinus" aria-label="Weniger">
-            <i class="bi bi-dash-lg"></i>
-        </button>
-        <div class="pf-menge__field">
-            <input type="number" inputmode="decimal" id="gerichtEintragenPortionen" value="1" min="0.5" step="0.5" aria-label="Menge">
-            <span id="gerichtEintragenEinheit">Portion(en)</span>
-        </div>
-        <button type="button" class="pf-stepper" id="btnGePlus" aria-label="Mehr">
-            <i class="bi bi-plus-lg"></i>
-        </button>
-    </div>
-    <div class="ruler" data-ruler-for="gerichtEintragenPortionen"></div>
-    <div class="pf-chips" id="geQuickChipsPortion">
-        <button type="button" class="pf-chip" data-val="0.5">½</button>
-        <button type="button" class="pf-chip active" data-val="1">1</button>
-        <button type="button" class="pf-chip" data-val="1.5">1½</button>
-        <button type="button" class="pf-chip" data-val="2">2</button>
-        <button type="button" class="pf-chip" data-val="3">3</button>
-    </div>
-    <div class="pf-chips" id="geQuickChipsGramm" style="display:none;">
-        <button type="button" class="pf-chip" data-val="50">50</button>
-        <button type="button" class="pf-chip" data-val="100">100</button>
-        <button type="button" class="pf-chip" data-val="150">150</button>
-        <button type="button" class="pf-chip" data-val="200">200</button>
-        <button type="button" class="pf-chip" data-val="250">250</button>
-    </div>
-
-    <div class="pf-actions">
-        <button class="scan-btn btn-split" id="btnGerichtEintragen">
-            <span>Hinzufügen</span>
-            <span><span id="geBtnKcal" class="num">0</span> kcal <i class="bi bi-arrow-right"></i></span>
-        </button>
-    </div>
-  </div>
 </div>
 
 <!-- ── Toast ─────────────────────────────────────────────────── -->
@@ -222,371 +196,390 @@ document.querySelector('.page-header > a.icon-btn')?.setAttribute('data-tag-link
     <div id="toast" class="toast align-items-center text-bg-dark border-0" role="alert">
         <div class="d-flex">
             <div class="toast-body" id="toastMsg"></div>
-            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Schließen"></button>
         </div>
     </div>
 </div>
 
 <script>
+// Einfacher Hinweis-Toast. Wartet noch ein Löschen auf „Rückgängig“
+// (app.js, loeschenMitRueckgaengig), wird es vorher abgeschickt – der Toast
+// gehört dann wieder diesem Hinweis.
 function showToast(msg) {
-    document.getElementById('toastMsg').textContent = msg;
-    bootstrap.Toast.getOrCreateInstance(document.getElementById('toast')).show();
+    // Bootstrap und app.js laden mit defer – beim Wiederherstellen noch nicht da
+    if (!window.bootstrap) { document.addEventListener('DOMContentLoaded', () => showToast(msg), { once: true }); return; }
+    const el = document.getElementById('toast'), m = document.getElementById('toastMsg');
+    if (typeof pendingDelete !== 'undefined' && pendingDelete) commitDelete(pendingDelete);
+    m.className = 'toast-body';
+    m.textContent = msg;
+    bootstrap.Toast.getInstance(el)?.dispose();
+    new bootstrap.Toast(el).show();
 }
 function escHtml(s) {
     return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
                     .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
+// Zahlen deutsch: 1.642 bzw. 2,5 – und Eingaben mit Komma lesen
+const fmtGanz = n => Math.round(n).toLocaleString('de-DE');
+const fmtDez  = n => Number(n).toLocaleString('de-DE', { maximumFractionDigits: 1 });
+const zahl    = v => parseFloat(String(v ?? '').trim().replace(',', '.'));
 
-// ── Gerichtsliste laden ──────────────────────────────────────────────────────
+// ── Gerichtsliste (sortiert nach Nutzung, wie „Gerichte“ in Erfassen) ────────
+let gerichteDaten = [];
+
 async function loadGerichte() {
-    const r = await fetch('/api/gericht.php');
-    const d = await r.json();
     const el = document.getElementById('gerichteList');
-    const loadingEl = document.getElementById('gerichteLoading');
-    if (loadingEl) loadingEl.style.display = 'none';
+    let d;
+    try { d = await (await fetch('/api/gericht.php?sort=nutzung')).json(); }
+    catch (e) { d = { ok: false }; }
 
-    if (!d.ok || !d.gerichte.length) {
+    if (!d.ok) {
+        el.innerHTML = '<div class="log-status">Gerichte konnten nicht geladen werden.</div>';
+        return;
+    }
+    gerichteDaten = d.gerichte;
+    document.getElementById('gerichteSucheWrap').hidden = gerichteDaten.length < 8;
+
+    if (!gerichteDaten.length) {
         el.classList.remove('list-tile');
         el.innerHTML = `<div class="empty-state">
             <i class="bi bi-journal-x"></i>
             Noch keine Gerichte angelegt.<br>
-            <small>Tippe oben auf „+ Neu" um dein erstes Gericht zu erstellen.</small>
+            <small>Tippe oben auf <i class="bi bi-plus-lg" style="font-size:inherit;display:inline;margin:0;opacity:1;" aria-hidden="true"></i>
+            „Neues Gericht“ und stelle es aus Zutaten zusammen.</small>
         </div>`;
         return;
     }
-
-    el.innerHTML = d.gerichte.map(g => {
-        const kcalPortion = g.portionen > 0 ? Math.round(g.kcal_gesamt / g.portionen) : 0;
-        return `
-        <div class="swipe-entry four-actions" id="gericht-${g.id}">
-            <div class="swipe-entry__content" style="cursor:pointer;min-height:3.6rem;"
-                 data-gericht-id="${g.id}" data-gericht-name="${escHtml(g.name)}"
-                 data-portionen="${g.portionen}" data-kcal-gesamt="${g.kcal_gesamt || 0}"
-                 data-gewicht-gesamt="${g.gewicht_gesamt || 0}">
-                <span class="tl-dot src-dish"></span>
-                <div class="tl-text">
-                    <span class="tl-name">${escHtml(g.name)}</span>
-                    <span class="tl-meta">${g.zutat_anzahl} Zutaten · ${Math.round(g.kcal_gesamt)} kcal gesamt</span>
-                </div>
-                <span class="tl-kcal num">${kcalPortion}<small> /P</small></span>
-                <span class="icon-btn sm icon-btn--accent" aria-hidden="true"><i class="bi bi-plus-lg"></i></span>
-            </div>
-            <div class="swipe-entry__actions">
-                <button class="swipe-action-share"
-                        data-gericht-id="${g.id}">
-                    <i class="bi bi-share-fill"></i>
-                    <span>Teilen</span>
-                </button>
-                <button class="swipe-action-duplicate"
-                        data-gericht-id="${g.id}">
-                    <i class="bi bi-copy"></i>
-                    <span>Duplizieren</span>
-                </button>
-                <button class="swipe-action-edit"
-                        data-gericht-id="${g.id}">
-                    <i class="bi bi-pencil"></i>
-                    <span>Bearbeiten</span>
-                </button>
-                <button class="swipe-action-delete"
-                        data-gericht-id="${g.id}"
-                        data-gericht-name="${escHtml(g.name)}">
-                    <i class="bi bi-trash3"></i>
-                    <span>Löschen</span>
-                </button>
-            </div>
-        </div>`;
+    el.classList.add('list-tile');
+    el.innerHTML = gerichteDaten.map(g => {
+        const port = parseFloat(g.portionen) || 0;
+        const kcal = parseFloat(g.kcal_gesamt) || 0;
+        const n    = parseInt(g.zutat_anzahl) || 0;
+        return `<button type="button" class="list-row gericht-row" id="gericht-${g.id}" data-id="${g.id}"
+                        data-name="${escHtml(g.name.toLowerCase())}">
+            <span class="list-row__text">
+                <span class="list-row__title">${escHtml(g.name)}</span>
+                <span class="list-row__sub num">${n} ${n === 1 ? 'Zutat' : 'Zutaten'} · ${fmtGanz(kcal)} kcal gesamt</span>
+            </span>
+            <span class="tl-kcal num">${port > 0 ? fmtGanz(kcal / port) : '–'}<small> kcal/Portion</small></span>
+            <i class="bi bi-chevron-right list-row__end" aria-hidden="true"></i>
+        </button>`;
     }).join('');
+    sucheAnwenden();
+}
 
-    // Swipe initialisieren
-    initGerichteSwipe();
+document.getElementById('gerichteList').addEventListener('click', e => {
+    const row = e.target.closest('.gericht-row');
+    if (row) editGericht(parseInt(row.dataset.id));
+});
+
+// Suche (ab 8 Gerichten sichtbar): filtert die Liste nach dem Namen
+function sucheAnwenden() {
+    const q = document.getElementById('gerichteSuche').value.trim().toLowerCase();
+    let treffer = 0;
+    document.querySelectorAll('#gerichteList .gericht-row').forEach(r => {
+        const an = !q || r.dataset.name.includes(q);
+        r.hidden = !an;
+        if (an) treffer++;
+    });
+    const leer = document.getElementById('gerichteKeinTreffer');
+    leer.hidden = !q || treffer > 0;
+    leer.textContent = q && !treffer ? `Kein Gericht mit „${q}“` : '';
+    document.getElementById('gerichteList').hidden = !!q && !treffer;
+}
+document.getElementById('gerichteSuche').addEventListener('input', sucheAnwenden);
+
+// Nach dem Speichern: Zeile kurz hervorheben statt nach oben zu springen
+function gerichtMarkieren(id) {
+    const row = document.getElementById('gericht-' + id);
+    if (!row) return;
+    if (row.hidden) { document.getElementById('gerichteSuche').value = ''; sucheAnwenden(); }
+    row.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    row.focus({ preventScroll: true });
+    row.classList.remove('is-gespeichert');
+    void row.offsetWidth;   // Animation neu starten
+    row.classList.add('is-gespeichert');
+    setTimeout(() => row.classList.remove('is-gespeichert'), 2000);
 }
 
 // ── Gericht anlegen/bearbeiten ───────────────────────────────────────────────
 let zutaten = [];
 let editGerichtId = null;
+let basis = '';          // Stand beim Öffnen – Vergleich für „Änderungen verwerfen?“
+let nachSchliessen = null;
+let speichert = false;
+const DRAFT = 'kt_gericht_draft';
 
-function openGerichtModal(id = null) {
-    editGerichtId = id;
-    zutaten = [];
-    document.getElementById('gName').value      = '';
-    document.getElementById('gPortionen').value = '1';
-    document.getElementById('gerichtModalTitle').textContent = id ? 'Gericht bearbeiten' : 'Neues Gericht';
-    renderZutaten();
-    document.getElementById('gerichtModal').style.display = 'flex';
-    setTimeout(() => document.getElementById('gName').focus(), 150);
+const $ = id => document.getElementById(id);
+
+function zustand() {
+    return JSON.stringify({
+        name: $('gName').value, portionen: $('gPortionen').value, gekocht: $('gGekocht').value,
+        zutaten: zutaten.map(z => [z.name, z.menge_g]),
+    });
 }
+const istGeaendert = () => zustand() !== basis;
 
-function closeGerichtModal() {
-    document.getElementById('gerichtModal').style.display = 'none';
-}
-
-async function editGericht(id) {
-    const r = await fetch('/api/gericht.php?id=' + id);
-    const d = await r.json();
-    if (!d.ok) return;
-    openGerichtModal(id);
-    document.getElementById('gName').value      = d.gericht.name;
-    document.getElementById('gPortionen').value = d.gericht.portionen;
-    zutaten = d.gericht.zutaten.map(z => ({
-        produkt_id: z.produkt_id, name: z.name, menge_g: parseFloat(z.menge_g),
-        kcal_100g: parseFloat(z.kcal_100g), eiweiss_100g: parseFloat(z.eiweiss_100g),
-        fett_100g: parseFloat(z.fett_100g), kh_100g: parseFloat(z.kh_100g),
+// Entwurf bei jeder Änderung sichern (überlebt den Ausflug zu Erfassen
+// und ein Neuladen); unverändert gibt es nichts zu sichern.
+function entwurfSichern(immer = false) {
+    if (!immer && !istGeaendert()) { sessionStorage.removeItem(DRAFT); return; }
+    sessionStorage.setItem(DRAFT, JSON.stringify({
+        name: $('gName').value, portionen: $('gPortionen').value, gekocht: $('gGekocht').value,
+        editGerichtId, zutaten, basis,
     }));
+}
+
+function formularFuellen({ id = null, name = '', portionen = 1, gekocht = '', liste = [] } = {}) {
+    editGerichtId = id;
+    zutaten = liste;
+    $('gName').value      = name;
+    $('gPortionen').value = typeof portionen === 'number' ? fmtDez(portionen) : portionen;
+    $('gGekocht').value   = typeof gekocht === 'number' ? fmtDez(gekocht) : (gekocht || '');
+    $('gerichtModalTitle').textContent = id ? 'Gericht bearbeiten' : 'Neues Gericht';
+    $('gAktionen').hidden  = !id;
+    $('gImportLink').hidden = !!id;
+    fehlerZeigen('');
+    verwerfenZeigen(false);
     renderZutaten();
+}
+
+function sheetZeigen() {
+    $('gerichtSheetBody').scrollTop = 0;
+    $('gerichtModal').style.display = 'flex';
+}
+
+function openGerichtModal() {
+    formularFuellen();
+    basis = zustand();
+    sheetZeigen();
+    // Nur beim neuen Gericht direkt in den Namen
+    setTimeout(() => $('gName').focus(), 150);
+}
+
+async function editGericht(id, { nameFokus = false } = {}) {
+    let d;
+    try { d = await (await fetch('/api/gericht.php?id=' + id)).json(); }
+    catch (e) { d = { ok: false }; }
+    if (!d.ok) { showToast('Gericht konnte nicht geladen werden'); return; }
+    const g = d.gericht;
+    formularFuellen({
+        id: g.id, name: g.name, portionen: parseFloat(g.portionen) || 1,
+        gekocht: g.gewicht_gekocht_g ?? '',
+        liste: g.zutaten.map(z => ({
+            produkt_id: z.produkt_id, name: z.name, menge_g: parseFloat(z.menge_g),
+            kcal_100g: parseFloat(z.kcal_100g), eiweiss_100g: parseFloat(z.eiweiss_100g),
+            fett_100g: parseFloat(z.fett_100g), kh_100g: parseFloat(z.kh_100g),
+        })),
+    });
+    basis = zustand();
+    sheetZeigen();
+    if (nameFokus) setTimeout(() => { $('gName').focus(); $('gName').select(); }, 150);
+}
+
+// Schließen über ✕, Hintergrund oder Esc. Mit ungesicherten Änderungen
+// fragt das Sheet unten nach, statt sie still zu verwerfen.
+// dann: läuft nach dem Schließen (z. B. Import öffnen)
+function closeGerichtModal(dann = null) {
+    if (typeof dann !== 'function') dann = null;
+    if (!$('gFootVerwerfen').hidden) { verwerfenZeigen(false); return; }   // Esc auf der Rückfrage = weiter bearbeiten
+    if (istGeaendert()) {
+        nachSchliessen = dann;
+        verwerfenZeigen(true);
+        return;
+    }
+    sheetSchliessen();
+    if (dann) dann();
+}
+
+function sheetSchliessen() {
+    $('gerichtModal').style.display = 'none';
+    sessionStorage.removeItem(DRAFT);
+    verwerfenZeigen(false);
+}
+
+function verwerfenZeigen(an) {
+    $('gFootNormal').hidden = an;
+    $('gFootVerwerfen').hidden = !an;
+    if (an) $('btnWeiterBearbeiten').focus();
+}
+$('btnWeiterBearbeiten').addEventListener('click', () => { verwerfenZeigen(false); $('btnGerichtSpeichern').focus(); });
+$('btnVerwerfen').addEventListener('click', () => {
+    const dann = nachSchliessen; nachSchliessen = null;
+    sheetSchliessen();
+    if (dann) dann();
+});
+
+function fehlerZeigen(text, feld = null) {
+    $('gFehler').textContent = text;
+    document.querySelectorAll('#gerichtModal [aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
+    if (feld) { feld.setAttribute('aria-invalid', 'true'); feld.focus(); }
 }
 
 function renderZutaten() {
-    const el = document.getElementById('zutatenList');
+    const el = $('zutatenList');
     if (!zutaten.length) {
-        el.innerHTML = '<div class="tile__sub text-center" style="padding:.6rem;">Noch keine Zutaten</div>';
+        el.innerHTML = '<div class="tile__sub text-center" style="padding:.8rem;margin:0;">Noch keine Zutaten</div>';
         updateGerichtKcal(); return;
     }
     el.innerHTML = zutaten.map((z, i) => `
         <div class="zutat-row">
             <div class="tl-text">
                 <span class="tl-name">${escHtml(z.name)}</span>
-                <span class="tl-meta">${Math.round(z.kcal_100g * z.menge_g / 100)} kcal</span>
+                <span class="tl-meta num" id="zKcal${i}">${fmtGanz(z.kcal_100g * z.menge_g / 100)} kcal</span>
             </div>
-            <input type="number" value="${z.menge_g}" min="1" step="1" class="kt-input" aria-label="Menge in g"
-                   onchange="updateZutatMenge(${i}, this.value)">
-            <span class="tl-meta">g</span>
-            <button type="button" onclick="removeZutat(${i})" class="entry-delete" aria-label="Zutat entfernen">
+            <input type="number" inputmode="decimal" value="${z.menge_g}" min="0" step="any" class="kt-input num"
+                   id="zMenge${i}" data-i="${i}" aria-label="Menge ${escHtml(z.name)} in g">
+            <span class="tl-meta" aria-hidden="true">g</span>
+            <button type="button" data-entfernen="${i}" class="entry-delete" aria-label="${escHtml(z.name)} entfernen">
                 <i class="bi bi-x-circle"></i>
             </button>
         </div>`).join('');
     updateGerichtKcal();
 }
 
-function updateZutatMenge(i, val) {
-    zutaten[i].menge_g = parseFloat(val) || 0;
+$('zutatenList').addEventListener('input', e => {
+    const i = e.target.dataset.i;
+    if (i === undefined) return;
+    zutaten[i].menge_g = zahl(e.target.value) || 0;
+    $('zKcal' + i).textContent = fmtGanz(zutaten[i].kcal_100g * zutaten[i].menge_g / 100) + ' kcal';
     updateGerichtKcal();
-}
-
-function removeZutat(i) {
+});
+$('zutatenList').addEventListener('click', e => {
+    const btn = e.target.closest('[data-entfernen]');
+    if (!btn) return;
+    const i = parseInt(btn.dataset.entfernen);
     zutaten.splice(i, 1);
     renderZutaten();
-}
+    entwurfSichern();
+    // Fokus nicht verlieren: nächste Zeile bzw. „Zutat hinzufügen“
+    const naechste = document.querySelector(`#zutatenList [data-entfernen="${Math.min(i, zutaten.length - 1)}"]`);
+    (naechste || document.querySelector('#gerichtModal [onclick="goScanZutat()"]')).focus();
+});
 
 function updateGerichtKcal() {
-    const total   = zutaten.reduce((s, z) => s + z.kcal_100g * z.menge_g / 100, 0);
-    const port    = parseFloat(document.getElementById('gPortionen').value) || 1;
-    document.getElementById('gKcalTotal').textContent   = Math.round(total) + ' kcal';
-    document.getElementById('gKcalPortion').textContent = Math.round(total / port) + ' kcal / Portion';
+    const total = zutaten.reduce((s, z) => s + z.kcal_100g * z.menge_g / 100, 0);
+    const roh   = zutaten.reduce((s, z) => s + (z.menge_g || 0), 0);
+    const port  = zahl($('gPortionen').value);
+    $('gKcalTotal').innerHTML  = fmtGanz(total) + ' <small>kcal</small>';
+    $('gGewichtRoh').innerHTML = fmtGanz(roh) + ' <small>g</small>';
+    $('gKcalPortion').textContent = port > 0 ? fmtGanz(total / port) : '–';
 }
-document.getElementById('gPortionen').addEventListener('input', updateGerichtKcal);
+
+// Jede Eingabe im Sheet: Summen neu, Fehler weg, Entwurf sichern
+$('gerichtSheetBody').addEventListener('input', e => {
+    if (e.target.id === 'gPortionen') updateGerichtKcal();
+    if (e.target.hasAttribute('aria-invalid')) e.target.removeAttribute('aria-invalid');
+    if ($('gFehler').textContent) $('gFehler').textContent = '';
+    entwurfSichern();
+});
 
 // ── Zutat hinzufügen: Suche, Barcode, OCR, manuell – alles über log.php ──
-// Gericht-Entwurf zwischenspeichern, zu log.php im Pick-Modus wechseln
-// (dort ohne Häufige-Gerichte-Bereich). Ergebnis kommt über sessionStorage
-// zurück, s. restorePickFlow() unten.
+// Gericht-Entwurf zwischenspeichern und zu log.php im Pick-Modus wechseln.
+// Dort lassen sich mehrere Zutaten sammeln; sie kommen über sessionStorage
+// zurück, s. entwurfWiederherstellen() unten.
 function goScanZutat() {
-    sessionStorage.setItem('kt_gericht_draft', JSON.stringify({
-        name: document.getElementById('gName').value,
-        portionen: document.getElementById('gPortionen').value,
-        editGerichtId,
-        zutaten,
-    }));
+    entwurfSichern(true);
     location.href = '/log.php?pick=1';
 }
 
 async function saveGericht() {
-    const name     = document.getElementById('gName').value.trim();
-    const portionen = parseFloat(document.getElementById('gPortionen').value) || 1;
-    if (!name) { showToast('Bitte einen Namen eingeben'); return; }
-    if (!zutaten.length) { showToast('Mindestens eine Zutat erforderlich'); return; }
+    if (speichert) return;
+    const name      = $('gName').value.trim();
+    const portionen = zahl($('gPortionen').value);
+    const gekochtTx = $('gGekocht').value.trim();
+    const gekocht   = gekochtTx === '' ? null : zahl(gekochtTx);
 
-    const method  = editGerichtId ? 'PUT' : 'POST';
-    const payload = { name, portionen, zutaten };
+    if (!name) return fehlerZeigen('Bitte einen Namen eingeben.', $('gName'));
+    if (!(portionen >= 0.5)) return fehlerZeigen('Portionen: mindestens 0,5.', $('gPortionen'));
+    if (!zutaten.length) return fehlerZeigen('Mindestens eine Zutat hinzufügen.');
+    const ohneMenge = zutaten.findIndex(z => !(z.menge_g > 0));
+    if (ohneMenge >= 0) return fehlerZeigen(`Menge für „${zutaten[ohneMenge].name}“ fehlt.`, $('zMenge' + ohneMenge));
+    if (gekocht !== null && !(gekocht > 0)) return fehlerZeigen('Gewicht gekocht: Zahl in g oder leer lassen.', $('gGekocht'));
+
+    const payload = { name, portionen, gewicht_gekocht_g: gekocht, zutaten };
     if (editGerichtId) payload.id = editGerichtId;
 
-    const r = await fetch('/api/gericht.php', {
-        method, headers: {'Content-Type':'application/json'},
-        body: JSON.stringify(payload),
-    });
-    const d = await r.json();
-    if (d.ok) {
-        showToast(editGerichtId ? '✓ Gericht aktualisiert' : '✓ Gericht gespeichert');
-        document.getElementById('gerichtModal').style.display = 'none';
-        editGerichtId = null;
-        zutaten = [];
+    const btn = $('btnGerichtSpeichern');
+    speichert = true;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm" style="color:inherit;" aria-hidden="true"></span> Wird gespeichert…';
+    try {
+        const r = await fetch('/api/gericht.php', {
+            method: editGerichtId ? 'PUT' : 'POST', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify(payload),
+        });
+        const d = await r.json();
+        if (!d.ok) { fehlerZeigen('Nicht gespeichert: ' + (d.error || 'Unbekannter Fehler')); return; }
+        const id = d.id || editGerichtId;
+        sheetSchliessen();
+        editGerichtId = null; zutaten = [];
         await loadGerichte();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    } else {
-        showToast('Fehler: ' + (d.error || 'Unbekannt'));
+        gerichtMarkieren(id);
+        showToast('✓ „' + name + '“ gespeichert');
+    } catch (e) {
+        fehlerZeigen('Keine Verbindung – Entwurf bleibt erhalten, bitte nochmal speichern.');
+    } finally {
+        speichert = false;
+        btn.disabled = false;
+        btn.textContent = 'Gericht speichern';
     }
 }
 
-async function deleteGericht(id, name) {
-    if (!confirm(`„${name}" löschen?`)) return;
-    const r = await fetch('/api/gericht.php', {
-        method: 'DELETE', headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({ id }),
-    });
-    const d = await r.json();
-    if (d.ok) {
-        showToast('Gericht gelöscht');
-        await loadGerichte();
-    } else {
-        showToast('Fehler beim Löschen');
-    }
+// Löschen mit 5 s „Rückgängig“ (app.js) statt Rückfrage
+function deleteGericht() {
+    const id = editGerichtId, name = $('gName').value.trim() || 'Gericht';
+    if (!id) return;
+    sheetSchliessen();
+    // Erst nachdem der Dialog den Fokus zurück auf die Zeile gegeben hat
+    setTimeout(() => loeschenMitRueckgaengig({
+        rows:  [document.getElementById('gericht-' + id)],
+        text:  `„${name}“ gelöscht`,
+        frage: `„${name}“ löschen?`,
+        loeschen: keepalive => fetch('/api/gericht.php', {
+            method: 'DELETE', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({ id }), keepalive,
+        }).then(r => r.json()),
+        fertig: () => loadGerichte(),
+    }));
 }
 
-async function duplicateGericht(id) {
-    const r = await fetch('/api/gericht.php?id=' + id);
-    const d = await r.json();
-    if (!d.ok) { showToast('Gericht nicht ladbar'); return; }
-    const g = d.gericht;
-    const rc = await fetch('/api/gericht.php', {
-        method: 'POST', headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({
-            name: g.name + ' (Kopie)',
-            portionen: parseFloat(g.portionen) || 1,
-            zutaten: (g.zutaten || []).map(z => ({
-                produkt_id:   z.produkt_id || null,
-                name:         z.name,
-                menge_g:      parseFloat(z.menge_g)      || 0,
-                kcal_100g:    parseFloat(z.kcal_100g)    || 0,
-                eiweiss_100g: parseFloat(z.eiweiss_100g) || 0,
-                fett_100g:    parseFloat(z.fett_100g)    || 0,
-                kh_100g:      parseFloat(z.kh_100g)      || 0,
-            })),
-        }),
-    });
-    const dc = await rc.json();
-    if (dc.ok) {
-        showToast('✓ „' + g.name + ' (Kopie)" angelegt');
-        await loadGerichte();
-    } else {
-        showToast('Fehler: ' + (dc.error || 'Unbekannt'));
-    }
-}
-
-// ── Gericht eintragen (angeglichen an log.php) ───────────────────────────────
-let _currentGericht = null;
-let _gerichtModus = 'portion';
-
-function openGerichtEintragen(id, name, portionen, kcalGesamt, gewichtGesamt) {
-    _currentGericht = { id, portionen, kcalGesamt, gewichtGesamt: parseFloat(gewichtGesamt) || 0 };
-    const kcalPro = portionen > 0 ? Math.round(kcalGesamt / portionen) : 0;
-    document.getElementById('gerichtEintragenName').textContent = name;
-    document.getElementById('gerichtEintragenInfo').textContent =
-        'Gericht · ' + portionen + ' Portion' + (portionen !== 1 ? 'en' : '')
-        + (_currentGericht.gewichtGesamt > 0 ? ' · ' + Math.round(_currentGericht.gewichtGesamt) + ' g gesamt' : '');
-    document.getElementById('geKcalPortion').textContent = kcalPro;
-    document.getElementById('geKcalGesamt').textContent  = Math.round(kcalGesamt);
-    document.getElementById('gePortionen').textContent   = portionen;
-    // Gramm-Modus nur anbieten wenn Gesamtgewicht bekannt
-    document.getElementById('geModeGramm').style.display =
-        _currentGericht.gewichtGesamt > 0 ? 'block' : 'none';
-    setGerichtModus('portion');
-    document.getElementById('gerichtEintragenModal').classList.add('visible');
-}
-
-function closeGerichtEintragenModal() {
-    document.getElementById('gerichtEintragenModal').classList.remove('visible');
-    _currentGericht = null;
-}
-
-function setGerichtModus(modus) {
-    _gerichtModus = modus;
-    const inp     = document.getElementById('gerichtEintragenPortionen');
-    const einheit = document.getElementById('gerichtEintragenEinheit');
-    const bP = document.getElementById('geModePortion');
-    const bG = document.getElementById('geModeGramm');
-    const gramOk = _currentGericht && _currentGericht.gewichtGesamt > 0;
-
-    bP.classList.toggle('active', modus === 'portion');
-    bG.classList.toggle('active', modus === 'gramm');
-    bG.style.display = gramOk ? '' : 'none';
-
-    document.getElementById('geQuickChipsPortion').style.display = modus === 'portion' ? 'flex' : 'none';
-    document.getElementById('geQuickChipsGramm').style.display   = modus === 'gramm'   ? 'flex' : 'none';
-
-    if (modus === 'gramm') {
-        einheit.textContent = 'g';
-        inp.value = 100; inp.min = 1; inp.step = 1;
-    } else {
-        einheit.textContent = 'Portion(en)';
-        inp.value = 1; inp.min = 0.5; inp.step = 0.5;
-    }
-    syncGeChipsActive();
-    updateGerichtPreview();
-}
-
-function updateGerichtPreview() {
-    if (!_currentGericht) return;
-    const val = parseFloat(document.getElementById('gerichtEintragenPortionen').value) || 0;
-    let kcal = 0;
-    if (_gerichtModus === 'gramm' && _currentGericht.gewichtGesamt > 0) {
-        kcal = _currentGericht.kcalGesamt * val / _currentGericht.gewichtGesamt;
-    } else {
-        const kcalPro = _currentGericht.portionen > 0
-            ? _currentGericht.kcalGesamt / _currentGericht.portionen : 0;
-        kcal = kcalPro * val;
-    }
-    document.getElementById('geKcalPreview').textContent = Math.round(kcal);
-    document.getElementById('geBtnKcal').textContent     = Math.round(kcal);
-}
-
-document.getElementById('gerichtEintragenPortionen').addEventListener('input', () => {
-    updateGerichtPreview();
-    syncGeChipsActive();
-});
-
-// ── Stepper (+/-) ──────────────────────────────────────────────────────────
-function geStep(delta) {
-    const inp  = document.getElementById('gerichtEintragenPortionen');
-    const cur  = parseFloat(inp.value) || 0;
-    const step = _gerichtModus === 'gramm' ? (cur >= 200 ? 25 : 10) : 0.5;
-    const min  = _gerichtModus === 'gramm' ? 1 : 0.5;
-    inp.value  = Math.max(min, cur + delta * step);
-    inp.dispatchEvent(new Event('input'));
-}
-document.getElementById('btnGeMinus').addEventListener('click', () => geStep(-1));
-document.getElementById('btnGePlus').addEventListener('click', () => geStep(1));
-
-// ── Schnellwahl-Chips (Portionen und Gramm getrennt) ───────────────────────
-function syncGeChipsActive() {
-    const val = parseFloat(document.getElementById('gerichtEintragenPortionen').value);
-    const wrap = _gerichtModus === 'gramm' ? 'geQuickChipsGramm' : 'geQuickChipsPortion';
-    document.querySelectorAll('#' + wrap + ' .pf-chip').forEach(chip => {
-        chip.classList.toggle('active', parseFloat(chip.dataset.val) === val);
+// Duplizieren: gespeicherten Stand kopieren und die Kopie gleich öffnen
+function duplicateGericht() {
+    const id = editGerichtId;
+    if (!id) return;
+    closeGerichtModal(async () => {
+        try {
+            const g = (await (await fetch('/api/gericht.php?id=' + id)).json()).gericht;
+            const d = await (await fetch('/api/gericht.php', {
+                method: 'POST', headers: {'Content-Type':'application/json'},
+                body: JSON.stringify({
+                    name: (g.name + ' (Kopie)').slice(0, 255),
+                    portionen: parseFloat(g.portionen) || 1,
+                    gewicht_gekocht_g: g.gewicht_gekocht_g,
+                    zutaten: g.zutaten.map(z => ({
+                        produkt_id:   z.produkt_id || null,
+                        name:         z.name,
+                        menge_g:      parseFloat(z.menge_g)      || 0,
+                        kcal_100g:    parseFloat(z.kcal_100g)    || 0,
+                        eiweiss_100g: parseFloat(z.eiweiss_100g) || 0,
+                        fett_100g:    parseFloat(z.fett_100g)    || 0,
+                        kh_100g:      parseFloat(z.kh_100g)      || 0,
+                    })),
+                }),
+            })).json();
+            if (!d.ok) { showToast('Kopieren fehlgeschlagen: ' + (d.error || 'Unbekannt')); return; }
+            await loadGerichte();
+            await editGericht(d.id, { nameFokus: true });
+            $('gAnsage').textContent = 'Kopie angelegt';
+        } catch (e) { showToast('Kopieren fehlgeschlagen'); }
     });
 }
-document.querySelectorAll('#geQuickChipsPortion .pf-chip, #geQuickChipsGramm .pf-chip').forEach(chip => {
-    chip.addEventListener('click', () => {
-        document.getElementById('gerichtEintragenPortionen').value = chip.dataset.val;
-        document.getElementById('gerichtEintragenPortionen').dispatchEvent(new Event('input'));
-    });
-});
 
-document.getElementById('btnGerichtVerwerfen').addEventListener('click', closeGerichtEintragenModal);
-document.getElementById('gerichtEintragenModal').addEventListener('click', function(e) {
-    if (e.target === this) closeGerichtEintragenModal();
-});
-
-document.getElementById('btnGerichtEintragen').addEventListener('click', async () => {
-    if (!_currentGericht) return;
-    const val   = parseFloat(document.getElementById('gerichtEintragenPortionen').value) || 1;
-    const datum = buchungsDatum();
-    const payload = { gericht_id: _currentGericht.id, datum };
-    if (_gerichtModus === 'gramm') payload.menge_g = val;
-    else                           payload.portionen = val;
-    const r = await fetch('/api/gericht.php?action=eintragen', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-    });
-    const d = await r.json();
-    closeGerichtEintragenModal();
-    if (d.ok) {
-        showToast(istMorgen() ? `Für morgen eingetragen (${d.eingetragen} Zutaten)` : `Gericht eingetragen (${d.eingetragen} Zutaten)`);
-        nachBuchung(800);
-    } else showToast('Fehler: ' + (d.error || 'Unbekannt'));
-});
-
-// ── Gericht teilen (Export als JSON) ──────────────────────────────────────
-async function shareGericht(id) {
+// ── Gericht teilen (Export als JSON, gespeicherter Stand) ───────────────────
+async function shareGericht() {
+    const id = editGerichtId;
+    if (!id) return;
     try {
         const r = await fetch('/api/gericht.php?id=' + id);
         const d = await r.json();
@@ -598,6 +591,7 @@ async function shareGericht(id) {
             version: 1,
             name: g.name,
             portionen: parseFloat(g.portionen) || 1,
+            ...(g.gewicht_gekocht_g ? { gewicht_gekocht_g: g.gewicht_gekocht_g } : {}),
             zutaten: (g.zutaten || []).map(z => ({
                 name:         z.name,
                 menge_g:      parseFloat(z.menge_g)      || 0,
@@ -621,26 +615,25 @@ async function shareGericht(id) {
     }
 }
 
-// ── Gericht importieren ────────────────────────────────────────────────────
+// ── Gericht importieren (aus dem Sheet „Neues Gericht“) ─────────────────────
 function openImportModal() {
-    document.getElementById('importInput').value = '';
-    document.getElementById('importPreview').style.display = 'none';
-    document.getElementById('importModal').style.display = 'block';
-    setTimeout(() => document.getElementById('importInput').focus(), 100);
+    $('importInput').value = '';
+    $('importPreview').style.display = 'none';
+    $('importModal').style.display = 'block';
 }
 function closeImportModal() {
-    document.getElementById('importModal').style.display = 'none';
+    $('importModal').style.display = 'none';
 }
-document.getElementById('importModal').addEventListener('click', function(e) {
+$('importModal').addEventListener('click', function(e) {
     if (e.target === this) closeImportModal();
 });
 
 function validateImport(text) {
     // iOS "Intelligente Interpunktion" ersetzt gerade Anführungszeichen
-    // durch typografische (\u201C \u201D \u201E) – vor dem Parsen normalisieren.
+    // durch typografische (“ ” „) – vor dem Parsen normalisieren.
     text = text
-        .replace(/[\u201C\u201D\u201E\u00AB\u00BB]/g, '"')
-        .replace(/[\u2018\u2019\u201A]/g, "'");
+        .replace(/[“”„«»]/g, '"')
+        .replace(/[‘’‚]/g, "'");
     let obj;
     try { obj = JSON.parse(text); }
     catch { throw new Error('Kein gültiges JSON'); }
@@ -655,18 +648,19 @@ function validateImport(text) {
 }
 
 // Live-Vorschau beim Einfügen
-document.getElementById('importInput').addEventListener('input', () => {
-    const prev = document.getElementById('importPreview');
-    const text = document.getElementById('importInput').value.trim();
+$('importInput').addEventListener('input', () => {
+    const prev = $('importPreview');
+    const text = $('importInput').value.trim();
     if (!text) { prev.style.display = 'none'; return; }
     try {
         const obj = validateImport(text);
         const kcal = obj.zutaten.reduce((s, z) =>
             s + (parseFloat(z.kcal_100g) || 0) * (parseFloat(z.menge_g) || 0) / 100, 0);
+        const p = parseFloat(obj.portionen) || 1;
         prev.innerHTML = '<i class="bi bi-check-circle-fill" style="color:var(--accent);"></i> '
             + '<strong>' + escHtml(obj.name) + '</strong> – '
-            + obj.zutaten.length + ' Zutaten, ' + Math.round(kcal) + ' kcal gesamt, '
-            + (obj.portionen || 1) + ' Portion(en)';
+            + obj.zutaten.length + ' Zutaten, ' + fmtGanz(kcal) + ' kcal gesamt, '
+            + fmtDez(p) + (p === 1 ? ' Portion' : ' Portionen');
         prev.style.color = 'var(--text)';
         prev.style.display = 'block';
     } catch(e) {
@@ -676,14 +670,12 @@ document.getElementById('importInput').addEventListener('input', () => {
     }
 });
 
-
-// ── Syntax-Hilfe im Import-Modal ──────────────────────────────────────────
 function toggleImportSyntax() {
-    const box = document.getElementById('importSyntaxBox');
-    const chev = document.getElementById('importSyntaxChevron');
+    const box = $('importSyntaxBox');
     const open = box.style.display === 'block';
     box.style.display = open ? 'none' : 'block';
-    chev.style.transform = open ? '' : 'rotate(180deg)';
+    $('importSyntaxChevron').style.transform = open ? '' : 'rotate(180deg)';
+    $('importSyntaxBtn').setAttribute('aria-expanded', String(!open));
 }
 
 async function copyImportPrompt() {
@@ -710,19 +702,19 @@ Mein Rezept:
 `;
     try {
         await navigator.clipboard.writeText(prompt);
-        showToast('✓ KI-Vorlage kopiert');
+        showToast('✓ Vorlage kopiert');
     } catch(e) {
         showToast('Kopieren fehlgeschlagen');
     }
 }
 
 async function importGericht() {
-    const text = document.getElementById('importInput').value.trim();
+    const text = $('importInput').value.trim();
     let obj;
     try { obj = validateImport(text); }
     catch(e) { showToast(e.message); return; }
 
-    const btn = document.getElementById('btnImport');
+    const btn = $('btnImport');
     btn.disabled = true;
     try {
         const r = await fetch('/api/gericht.php', {
@@ -730,6 +722,7 @@ async function importGericht() {
             body: JSON.stringify({
                 name: obj.name,
                 portionen: parseFloat(obj.portionen) || 1,
+                gewicht_gekocht_g: parseFloat(obj.gewicht_gekocht_g) || null,
                 zutaten: obj.zutaten.map(z => ({
                     produkt_id:   null,
                     name:         String(z.name).slice(0, 255),
@@ -743,136 +736,71 @@ async function importGericht() {
         });
         const d = await r.json();
         if (d.ok) {
-            showToast('✓ „' + obj.name + '" importiert');
             closeImportModal();
             await loadGerichte();
-            initGerichteSwipe();
+            gerichtMarkieren(d.id);
+            showToast('✓ „' + obj.name + '“ importiert');
         } else showToast('Fehler: ' + (d.error || 'Unbekannt'));
     } catch(e) { showToast('Verbindungsfehler'); }
     finally { btn.disabled = false; }
 }
 
-function initGerichteSwipe() {
-    function closeAllGerichteSwipes(except) {
-        document.querySelectorAll('#gerichteList .swipe-entry.open').forEach(el => {
-            if (el !== except) el.classList.remove('open');
-        });
-    }
-
-    document.querySelectorAll('#gerichteList .swipe-entry').forEach(item => {
-        if (item.dataset.swipeInit) return;
-        item.dataset.swipeInit = '1';
-
-        let startX = 0, startY = 0, wasSwiping = false;
-        const THRESHOLD = 40;
-
-        item.addEventListener('touchstart', e => {
-            startX = e.touches[0].clientX;
-            startY = e.touches[0].clientY;
-            wasSwiping = false;
-        }, { passive: true });
-
-        item.addEventListener('touchmove', e => {
-            const dx = e.touches[0].clientX - startX;
-            const dy = Math.abs(e.touches[0].clientY - startY);
-            if (Math.abs(dx) > dy && Math.abs(dx) > 8) {
-                wasSwiping = true;
-                e.preventDefault();
-            }
-        }, { passive: false });
-
-        item.addEventListener('touchend', e => {
-            const dx = e.changedTouches[0].clientX - startX;
-            if (wasSwiping) {
-                if (dx < -THRESHOLD) { closeAllGerichteSwipes(item); item.classList.add('open'); }
-                else if (dx > THRESHOLD) { item.classList.remove('open'); }
-            }
-            wasSwiping = false;
-        }, { passive: true });
-
-        const contentEl = item.querySelector('.swipe-entry__content');
-        if (contentEl) {
-            const onTapContent = e => {
-                e.stopPropagation();
-                if (wasSwiping) return; // war Wischgeste, kein Tap
-                if (item.classList.contains('open')) { item.classList.remove('open'); return; }
-                openGerichtEintragen(
-                    parseInt(contentEl.dataset.gerichtId),
-                    contentEl.dataset.gerichtName,
-                    parseFloat(contentEl.dataset.portionen),
-                    parseFloat(contentEl.dataset.kcalGesamt),
-                    parseFloat(contentEl.dataset.gewichtGesamt)
-                );
-            };
-            contentEl.addEventListener('click', onTapContent);
-        }
-
-        const editBtn  = item.querySelector('.swipe-action-edit');
-        const delBtn   = item.querySelector('.swipe-action-delete');
-        const shareBtn = item.querySelector('.swipe-action-share');
-        const dupBtn   = item.querySelector('.swipe-action-duplicate');
-
-        if (shareBtn) {
-            shareBtn.addEventListener('click', e => { e.stopPropagation(); shareGericht(parseInt(shareBtn.dataset.gerichtId)); });
-            shareBtn.addEventListener('touchend', e => { e.preventDefault(); e.stopPropagation(); shareGericht(parseInt(shareBtn.dataset.gerichtId)); }, { passive: false });
-        }
-        if (dupBtn) {
-            dupBtn.addEventListener('click', e => { e.stopPropagation(); duplicateGericht(parseInt(dupBtn.dataset.gerichtId)); });
-            dupBtn.addEventListener('touchend', e => { e.preventDefault(); e.stopPropagation(); duplicateGericht(parseInt(dupBtn.dataset.gerichtId)); }, { passive: false });
-        }
-        if (editBtn) {
-            editBtn.addEventListener('click', e => { e.stopPropagation(); editGericht(parseInt(editBtn.dataset.gerichtId)); });
-            editBtn.addEventListener('touchend', e => { e.preventDefault(); e.stopPropagation(); editGericht(parseInt(editBtn.dataset.gerichtId)); }, { passive: false });
-        }
-        if (delBtn) {
-            delBtn.addEventListener('click', e => { e.stopPropagation(); deleteGericht(parseInt(delBtn.dataset.gerichtId), delBtn.dataset.gerichtName); });
-            delBtn.addEventListener('touchend', e => { e.preventDefault(); e.stopPropagation(); deleteGericht(parseInt(delBtn.dataset.gerichtId), delBtn.dataset.gerichtName); }, { passive: false });
-        }
-    });
-
-    if (!document._gerichteSwipeGlobal) {
-        document._gerichteSwipeGlobal = true;
-        document.addEventListener('touchstart', e => {
-            if (!e.target.closest('#gerichteList .swipe-entry')) closeAllGerichteSwipes();
-        }, { passive: true });
-    }
-}
-
-function restorePickFlow() {
+// ── Entwurf wiederherstellen ────────────────────────────────────────────────
+// Rückkehr aus Erfassen (?pickedZutat=1): Entwurf öffnen und alle dort
+// gewählten Zutaten anhängen (kt_pick_results = Liste; älteres Format:
+// einzelnes kt_pick_result). Ohne Parameter (Abbrechen in Erfassen, Neuladen)
+// geht der Entwurf ebenfalls nicht verloren.
+function entwurfWiederherstellen() {
     const params = new URLSearchParams(location.search);
-    if (params.get('pickedZutat') !== '1') return;
+    const vonPick = params.get('pickedZutat') === '1';
+    let draft = null;
+    try { draft = JSON.parse(sessionStorage.getItem(DRAFT) || 'null'); } catch (e) {}
 
-    const draftRaw = sessionStorage.getItem('kt_gericht_draft');
-    if (draftRaw) {
-        try {
-            const draft = JSON.parse(draftRaw);
-            openGerichtModal(draft.editGerichtId || null);
-            document.getElementById('gName').value      = draft.name || '';
-            document.getElementById('gPortionen').value = draft.portionen || 1;
-            zutaten       = draft.zutaten || [];
-            editGerichtId = draft.editGerichtId || null;
-            document.getElementById('gerichtModalTitle').textContent =
-                editGerichtId ? 'Gericht bearbeiten' : 'Neues Gericht';
-        } catch(e) {}
-        sessionStorage.removeItem('kt_gericht_draft');
+    let neu = [];
+    try {
+        const liste = JSON.parse(sessionStorage.getItem('kt_pick_results') || 'null');
+        if (Array.isArray(liste)) neu = liste;
+        else {
+            const einzeln = JSON.parse(sessionStorage.getItem('kt_pick_result') || 'null');
+            if (einzeln) neu = [einzeln];
+        }
+    } catch (e) {}
+    sessionStorage.removeItem('kt_pick_results');
+    sessionStorage.removeItem('kt_pick_result');
+    if (vonPick) history.replaceState({}, '', '/gerichte.php');
+
+    if (!draft && !(vonPick && neu.length)) return;
+    draft = draft || {};
+    formularFuellen({
+        id: draft.editGerichtId || null, name: draft.name || '',
+        portionen: draft.portionen ?? '1', gekocht: draft.gekocht ?? '',
+        liste: Array.isArray(draft.zutaten) ? draft.zutaten : [],
+    });
+    basis = typeof draft.basis === 'string' ? draft.basis : JSON.stringify({ name: '', portionen: '1', gekocht: '', zutaten: [] });
+    neu = neu.filter(z => z && z.name);
+    if (neu.length) {
+        zutaten.push(...neu.map(z => ({
+            produkt_id: z.produkt_id || null, name: String(z.name),
+            menge_g: parseFloat(z.menge_g) || 100,
+            kcal_100g: parseFloat(z.kcal_100g) || 0, eiweiss_100g: parseFloat(z.eiweiss_100g) || 0,
+            fett_100g: parseFloat(z.fett_100g) || 0, kh_100g: parseFloat(z.kh_100g) || 0,
+        })));
+        renderZutaten();
     }
-
-    const pickedRaw = sessionStorage.getItem('kt_pick_result');
-    if (pickedRaw) {
-        try {
-            const z = JSON.parse(pickedRaw);
-            zutaten.push(z);
-            showToast('✓ „' + z.name + '" hinzugefügt');
-        } catch(e) {}
-        sessionStorage.removeItem('kt_pick_result');
+    entwurfSichern();
+    sheetZeigen();
+    if (neu.length) {
+        // Rückmeldung im Sheet statt Toast (der läge über dem Sheet):
+        // neue Zeilen leuchten kurz auf, erste neue Zutat in Sicht
+        $('gAnsage').textContent = neu.length === 1 ? '„' + neu[0].name + '“ hinzugefügt' : neu.length + ' Zutaten hinzugefügt';
+        const rows = [...document.querySelectorAll('#zutatenList .zutat-row')].slice(-neu.length);
+        rows.forEach(r => r.classList.add('is-neu'));
+        requestAnimationFrame(() => rows[0]?.scrollIntoView({ block: 'center' }));
     }
-
-    renderZutaten();
-    history.replaceState({}, '', '/gerichte.php');
 }
 
 loadGerichte();
-restorePickFlow();
+entwurfWiederherstellen();
 </script>
 
 <?php renderFooter('gerichte'); ?>

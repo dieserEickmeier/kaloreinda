@@ -272,7 +272,7 @@ function erfassenLink(string $datum, string $seite = '/log.php'): string {
 }
 
 /**
- * Umschalter „Heute | Morgen“ für Erfassen und Gerichte: auf welchen Tag
+ * Umschalter „Heute | Morgen“ für Erfassen: auf welchen Tag
  * Einträge gebucht werden (Logik in app.js, setBuchungsTag()). Vorgeplante
  * Einträge sind ganz normale Einträge mit dem Datum von morgen – sie zählen
  * erst morgen und stehen bis dahin in der Karte „Morgen“ auf „Heute“.

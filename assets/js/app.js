@@ -6,9 +6,19 @@
 // sitzende Sheets verschwinden darunter. Ihre Höhe kommt als --kb ins CSS.
 if (window.visualViewport) {
     const vv = window.visualViewport;
+    let kbVorher = 0;
     const kbSetzen = () => {
-        const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
-        document.documentElement.style.setProperty('--kb', (kb > 80 ? kb : 0) + 'px');
+        const roh = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+        const kb = roh > 80 ? roh : 0;
+        document.documentElement.style.setProperty('--kb', kb + 'px');
+        // Sheet ist geschrumpft: fokussiertes Feld im Sheet wieder sichtbar machen
+        if (kb > kbVorher) {
+            const f = document.activeElement;
+            if (f && f.matches('input, textarea, select') && f.closest('.sheet, .pf-card')) {
+                requestAnimationFrame(() => f.scrollIntoView({ block: 'nearest' }));
+            }
+        }
+        kbVorher = kb;
     };
     vv.addEventListener('resize', kbSetzen);
     vv.addEventListener('scroll', kbSetzen);
