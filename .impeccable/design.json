@@ -1,0 +1,445 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-01T17:04:49.176041+00:00",
+  "title": "Design System: Kaloreinda",
+  "extensions": {
+    "colorMeta": {
+      "cockpit-black": {
+        "role": "neutral",
+        "displayName": "Cockpit-Schwarz",
+        "canonical": "#09090b",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#252526",
+          "#424243",
+          "#616163",
+          "#828285",
+          "#a5a5a7",
+          "#c9c9cb",
+          "#eeeef0"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Paneel",
+        "canonical": "#141417",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#252526",
+          "#424244",
+          "#616164",
+          "#828286",
+          "#a5a5a8",
+          "#c9c9cb",
+          "#eeeef0"
+        ]
+      },
+      "panel-raised": {
+        "role": "neutral",
+        "displayName": "Paneel erhöht",
+        "canonical": "#1e1e23",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#252527",
+          "#414245",
+          "#616166",
+          "#828288",
+          "#a4a4aa",
+          "#c9c9cd",
+          "#eeeef1"
+        ]
+      },
+      "panel-high": {
+        "role": "neutral",
+        "displayName": "Paneel hoch",
+        "canonical": "#2a2a31",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#252528",
+          "#414146",
+          "#606067",
+          "#81818a",
+          "#a4a4ab",
+          "#c8c8ce",
+          "#eeeef2"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Haarlinie",
+        "canonical": "#26262c",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#252527",
+          "#414146",
+          "#606166",
+          "#818189",
+          "#a4a4aa",
+          "#c8c8cd",
+          "#eeeef1"
+        ]
+      },
+      "signal-lime": {
+        "role": "primary",
+        "displayName": "Signal-Limette",
+        "canonical": "#d4f53c",
+        "tonalRamp": [
+          "#090e00",
+          "#212a00",
+          "#3b4a00",
+          "#586c00",
+          "#769000",
+          "#9ab225",
+          "#c0d578",
+          "#e7f7b8"
+        ]
+      },
+      "lime-ink": {
+        "role": "primary",
+        "displayName": "Limetten-Tinte",
+        "canonical": "#1a2000",
+        "tonalRamp": [
+          "#0a0c06",
+          "#24271a",
+          "#404530",
+          "#5e6548",
+          "#7e8763",
+          "#a2a98b",
+          "#c6cdb5",
+          "#ecf1e0"
+        ]
+      },
+      "lime-dim": {
+        "role": "primary",
+        "displayName": "Gedämpfte Limette",
+        "canonical": "#9fbb1f",
+        "tonalRamp": [
+          "#090d00",
+          "#212a00",
+          "#3b4900",
+          "#586b00",
+          "#768f00",
+          "#9ab147",
+          "#c0d386",
+          "#e8f6c1"
+        ]
+      },
+      "chalk": {
+        "role": "neutral",
+        "displayName": "Kreide",
+        "canonical": "#f4f4f5",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616162",
+          "#828283",
+          "#a5a5a6",
+          "#c9c9c9",
+          "#eeeeef"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Gedämpft",
+        "canonical": "#a1a1aa",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#252528",
+          "#414146",
+          "#606067",
+          "#81818a",
+          "#a4a4ab",
+          "#c8c8ce",
+          "#eeeef2"
+        ]
+      },
+      "faint": {
+        "role": "neutral",
+        "displayName": "Blass",
+        "canonical": "#71717a",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#252528",
+          "#414147",
+          "#606068",
+          "#81818a",
+          "#a4a4ac",
+          "#c8c8ce",
+          "#eeeef2"
+        ]
+      },
+      "protein-sky": {
+        "role": "secondary",
+        "displayName": "Protein-Himmelblau",
+        "canonical": "#38bdf8",
+        "tonalRamp": [
+          "#000d17",
+          "#00293e",
+          "#004968",
+          "#006b97",
+          "#008ec6",
+          "#53b1df",
+          "#90d3f7",
+          "#c9f6ff"
+        ]
+      },
+      "fat-coral": {
+        "role": "secondary",
+        "displayName": "Fett-Koralle",
+        "canonical": "#fb7185",
+        "tonalRamp": [
+          "#190406",
+          "#42121a",
+          "#6f2431",
+          "#a0374a",
+          "#d24e64",
+          "#ed7f8c",
+          "#ffadb6",
+          "#ffdce1"
+        ]
+      },
+      "carb-violet": {
+        "role": "secondary",
+        "displayName": "Kohlenhydrat-Violett",
+        "canonical": "#a78bfa",
+        "tonalRamp": [
+          "#0c071a",
+          "#271d43",
+          "#453572",
+          "#664fa3",
+          "#886cd6",
+          "#a995ed",
+          "#ccbeff",
+          "#f0e7ff"
+        ]
+      },
+      "quick-amber": {
+        "role": "secondary",
+        "displayName": "Schnell-Bernstein",
+        "canonical": "#fbbf24",
+        "tonalRamp": [
+          "#130900",
+          "#352100",
+          "#5b3b00",
+          "#845800",
+          "#af7700",
+          "#cb9d32",
+          "#e8c47b",
+          "#ffecba"
+        ]
+      },
+      "danger-coral": {
+        "role": "tertiary",
+        "displayName": "Gefahr-Koralle",
+        "canonical": "#fb7185",
+        "tonalRamp": [
+          "#190406",
+          "#42121a",
+          "#6f2431",
+          "#a0374a",
+          "#d24e64",
+          "#ed7f8c",
+          "#ffadb6",
+          "#ffdce1"
+        ]
+      },
+      "lime-wash": {
+        "role": "primary",
+        "displayName": "Limetten-Schleier",
+        "canonical": "rgba(212,245,60,.14)"
+      },
+      "danger-wash": {
+        "role": "tertiary",
+        "displayName": "Gefahr-Schleier",
+        "canonical": "rgba(251,113,133,.16)"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Nur die Hauptzahl „noch übrig“ auf Heute."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Seitentitel in der Kopfzeile."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Sheet-Überschriften, Kachel- und Planwerte."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Fließtext, Listen, Einträge."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Abschnittsbeschriftungen in Großbuchstaben."
+      }
+    },
+    "shadows": [
+      {
+        "name": "scan-glow",
+        "value": "0 8px 22px -8px rgba(212,245,60,.55)",
+        "purpose": "Nur unter dem Scan-Knopf."
+      },
+      {
+        "name": "focus-ring",
+        "value": "0 0 0 3px rgba(212,245,60,.14)",
+        "purpose": "Felder im Fokus."
+      },
+      {
+        "name": "popover",
+        "value": "0 8px 24px rgba(0,0,0,.5)",
+        "purpose": "Schwebende Hinweise."
+      }
+    ],
+    "motion": [
+      {
+        "name": "press",
+        "value": "opacity .15s, transform .1s",
+        "purpose": "Knöpfe geben beim Drücken nach (scale .98)."
+      },
+      {
+        "name": "sheet-in",
+        "value": ".28s cubic-bezier(.22,1,.36,1)",
+        "purpose": "Sheets fahren von unten ein."
+      },
+      {
+        "name": "sheet-pop",
+        "value": ".22s cubic-bezier(.34,1.56,.64,1)",
+        "purpose": "Sheets auf breiten Screens."
+      },
+      {
+        "name": "bar-fill",
+        "value": "width .5s cubic-bezier(.4,0,.2,1)",
+        "purpose": "Fortschrittsbalken."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "column",
+        "value": "480px"
+      },
+      {
+        "name": "sheet-dialog",
+        "value": "560px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primärer Knopf",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Hauptaktion, volle Breite.",
+      "html": "<button class=\"ds-btn\">Erfassen</button>",
+      "css": ":host{--bg:#09090b;--surface:#141417;--surface2:#1e1e23;--surface3:#2a2a31;--border:#26262c;--accent:#d4f53c;--accent-ink:#1a2000;--accent-soft:rgba(212,245,60,.14);--text:#f4f4f5;--muted:#a1a1aa;--faint:#71717a;--danger:#fb7185;--danger-soft:rgba(251,113,133,.16);--prot:#38bdf8;--fat:#fb7185;--carb:#a78bfa;--font:\"Space Grotesk Variable\",\"Space Grotesk\",system-ui,sans-serif}.ds-btn{display:block;width:100%;padding:.95rem 1rem;min-height:3.1rem;background:var(--accent);color:var(--accent-ink);border:none;border-radius:16px;font:700 1rem var(--font);cursor:pointer;transition:opacity .15s,transform .1s}.ds-btn:active{opacity:.85;transform:scale(.98)}.ds-btn:focus-visible{outline:2px solid var(--accent);outline-offset:3px}"
+    },
+    {
+      "name": "Sekundärer Knopf",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Neben- oder Abbrechen-Aktion.",
+      "html": "<button class=\"ds-btn2\">Nur anlegen</button>",
+      "css": ":host{--bg:#09090b;--surface:#141417;--surface2:#1e1e23;--surface3:#2a2a31;--border:#26262c;--accent:#d4f53c;--accent-ink:#1a2000;--accent-soft:rgba(212,245,60,.14);--text:#f4f4f5;--muted:#a1a1aa;--faint:#71717a;--danger:#fb7185;--danger-soft:rgba(251,113,133,.16);--prot:#38bdf8;--fat:#fb7185;--carb:#a78bfa;--font:\"Space Grotesk Variable\",\"Space Grotesk\",system-ui,sans-serif}.ds-btn2{display:block;width:100%;padding:.95rem 1rem;min-height:3.1rem;background:var(--surface2);color:var(--text);border:none;border-radius:16px;font:700 1rem var(--font);cursor:pointer;transition:opacity .15s,transform .1s}.ds-btn2:active{opacity:.85;transform:scale(.98)}.ds-btn2:focus-visible{outline:2px solid var(--accent);outline-offset:3px}"
+    },
+    {
+      "name": "Eingabefeld",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Standardfeld mit Limetten-Fokus.",
+      "html": "<input class=\"ds-input\" placeholder=\"Menge in g\">",
+      "css": ":host{--bg:#09090b;--surface:#141417;--surface2:#1e1e23;--surface3:#2a2a31;--border:#26262c;--accent:#d4f53c;--accent-ink:#1a2000;--accent-soft:rgba(212,245,60,.14);--text:#f4f4f5;--muted:#a1a1aa;--faint:#71717a;--danger:#fb7185;--danger-soft:rgba(251,113,133,.16);--prot:#38bdf8;--fat:#fb7185;--carb:#a78bfa;--font:\"Space Grotesk Variable\",\"Space Grotesk\",system-ui,sans-serif}.ds-input{background:var(--surface2);border:1px solid var(--border);color:var(--text);border-radius:14px;padding:.7rem .95rem;font:400 1rem var(--font);min-height:2.9rem;width:100%}.ds-input::placeholder{color:var(--faint)}.ds-input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}"
+    },
+    {
+      "name": "Chips",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Portions- und Mengenauswahl.",
+      "html": "<div class=\"ds-row\"><button class=\"ds-chip\">50 g</button><button class=\"ds-chip on\">100 g</button><button class=\"ds-chip\">1 Portion</button></div>",
+      "css": ":host{--bg:#09090b;--surface:#141417;--surface2:#1e1e23;--surface3:#2a2a31;--border:#26262c;--accent:#d4f53c;--accent-ink:#1a2000;--accent-soft:rgba(212,245,60,.14);--text:#f4f4f5;--muted:#a1a1aa;--faint:#71717a;--danger:#fb7185;--danger-soft:rgba(251,113,133,.16);--prot:#38bdf8;--fat:#fb7185;--carb:#a78bfa;--font:\"Space Grotesk Variable\",\"Space Grotesk\",system-ui,sans-serif}.ds-row{display:flex;gap:.4rem}.ds-chip{flex:1;min-height:2.6rem;background:var(--surface2);border:none;border-radius:12px;padding:.5rem .6rem;color:var(--muted);font:600 .85rem var(--font);cursor:pointer}.ds-chip.on{background:var(--text);color:var(--bg)}.ds-chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}"
+    },
+    {
+      "name": "Kachel",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Kennzahl im Bento-Raster.",
+      "html": "<div class=\"ds-tile\"><div class=\"ds-lab\">Protein</div><b class=\"ds-val\">84<small> / 140 g</small></b><div class=\"ds-bar\"><i style=\"width:60%\"></i></div></div>",
+      "css": ":host{--bg:#09090b;--surface:#141417;--surface2:#1e1e23;--surface3:#2a2a31;--border:#26262c;--accent:#d4f53c;--accent-ink:#1a2000;--accent-soft:rgba(212,245,60,.14);--text:#f4f4f5;--muted:#a1a1aa;--faint:#71717a;--danger:#fb7185;--danger-soft:rgba(251,113,133,.16);--prot:#38bdf8;--fat:#fb7185;--carb:#a78bfa;--font:\"Space Grotesk Variable\",\"Space Grotesk\",system-ui,sans-serif}.ds-tile{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:.8rem .9rem;font-family:var(--font);color:var(--text)}.ds-lab{font-size:.78rem;color:var(--muted);font-weight:500}.ds-val{display:block;font-size:1.5rem;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.ds-val small{font-size:.8rem;color:var(--muted);font-weight:500;letter-spacing:0}.ds-bar{height:6px;border-radius:6px;background:var(--surface2);margin-top:.5rem;overflow:hidden}.ds-bar i{display:block;height:100%;border-radius:6px;background:var(--prot)}"
+    },
+    {
+      "name": "Tages-Hero",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "Hauptzahl „noch übrig“ mit Tagesbalken.",
+      "html": "<div class=\"ds-hero\"><div class=\"ds-bl\">Noch übrig</div><div class=\"ds-big\">1.290<span>kcal</span></div><div class=\"ds-pbar\"><i class=\"e\" style=\"width:52%\"></i><i style=\"width:33%\"></i><i class=\"b\" style=\"width:13%\"></i></div></div>",
+      "css": ":host{--bg:#09090b;--surface:#141417;--surface2:#1e1e23;--surface3:#2a2a31;--border:#26262c;--accent:#d4f53c;--accent-ink:#1a2000;--accent-soft:rgba(212,245,60,.14);--text:#f4f4f5;--muted:#a1a1aa;--faint:#71717a;--danger:#fb7185;--danger-soft:rgba(251,113,133,.16);--prot:#38bdf8;--fat:#fb7185;--carb:#a78bfa;--font:\"Space Grotesk Variable\",\"Space Grotesk\",system-ui,sans-serif}.ds-hero{font-family:var(--font);color:var(--text);padding:1rem 1.2rem}.ds-bl{font-size:.75rem;color:var(--muted);font-weight:500;text-transform:uppercase;letter-spacing:.12em}.ds-big{font-size:4.1rem;font-weight:700;letter-spacing:-.045em;line-height:.95;font-variant-numeric:tabular-nums}.ds-big span{font-size:1rem;color:var(--muted);letter-spacing:0;font-weight:500;margin-left:.3rem}.ds-pbar{margin-top:.9rem;height:14px;border-radius:7px;background:var(--surface2);display:flex;overflow:hidden;gap:2px}.ds-pbar i{display:block;height:100%}.ds-pbar .e{background:var(--text)}.ds-pbar .b{background:repeating-linear-gradient(45deg,var(--accent) 0 3px,#3a4410 3px 6px)}"
+    },
+    {
+      "name": "Navigation",
+      "kind": "nav",
+      "refersTo": null,
+      "description": "Icon-Leiste unten mit Scan-Knopf.",
+      "html": "<nav class=\"ds-nav\"><a class=\"on\">●</a><a>◆</a><button class=\"ds-scan\" aria-label=\"Scannen\">▣</button><a>◇</a><a>○</a></nav>",
+      "css": ":host{--bg:#09090b;--surface:#141417;--surface2:#1e1e23;--surface3:#2a2a31;--border:#26262c;--accent:#d4f53c;--accent-ink:#1a2000;--accent-soft:rgba(212,245,60,.14);--text:#f4f4f5;--muted:#a1a1aa;--faint:#71717a;--danger:#fb7185;--danger-soft:rgba(251,113,133,.16);--prot:#38bdf8;--fat:#fb7185;--carb:#a78bfa;--font:\"Space Grotesk Variable\",\"Space Grotesk\",system-ui,sans-serif}.ds-nav{display:flex;align-items:center;justify-content:space-around;height:64px;background:rgba(9,9,11,.94);border-top:1px solid var(--border);font-family:var(--font)}.ds-nav a{color:var(--muted);font-size:1.2rem;display:flex;flex-direction:column;align-items:center;gap:.3rem;width:3.25rem}.ds-nav a::after{content:\"\";width:5px;height:5px;border-radius:50%}.ds-nav a.on{color:var(--text)}.ds-nav a.on::after{background:var(--accent)}.ds-scan{width:3.6rem;height:3.6rem;border:none;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:1.4rem;margin-top:-.6rem;box-shadow:0 8px 22px -8px rgba(212,245,60,.55);transition:transform .12s}.ds-scan:active{transform:scale(.94)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Das Sport-Cockpit",
+    "overview": "Kaloreinda sieht aus wie das Display eines Fitness-Trackers: tiefschwarzer Grund, gestufte dunkle Paneele und eine einzige Signalfarbe, Limette. Die Hauptrolle spielt die Zahl. Der Rest des Tages steht in großen, eng gesetzten Ziffern oben auf „Heute“, alles andere ordnet sich darunter in Kacheln, Zeitleisten und Balken.\n\nDie Oberfläche ist dicht, aber nicht gedrängt: eine schmale Spalte von höchstens 480 px, die für das iPhone gebaut ist und mit dem Daumen bedient wird. Bedienelemente sind groß und direkt, mit kurzem, körperlichem Feedback beim Drücken statt dekorativer Effekte. Die Farben und die Schrift sind gesetzt und werden nicht verändert; Weiterentwicklung findet in Abständen, Ausrichtung und Logik der Anzeigen statt.",
+    "keyCharacteristics": [
+      "Nur dunkel; Tiefe entsteht durch Stufen von Grau, nicht durch Schatten.",
+      "Limette als einzige Akzentfarbe für Handlung und „gut“; Koralle für „drüber“ und Löschen.",
+      "Space Grotesk überall, Zahlen mit Tabellenziffern.",
+      "Großzügige Rundungen (12–26 px) und Tippflächen ab etwa 44 px.",
+      "Makros haben feste Farben: Protein Himmelblau, Fett Koralle, Kohlenhydrate Violett."
+    ],
+    "rules": [
+      {
+        "name": "Die Eine-Leuchte-Regel",
+        "body": "Limette ist die einzige Akzentfarbe. Sie markiert, was man tun kann oder was gut läuft; sie wird nicht als Dekor verteilt.",
+        "section": "colors"
+      },
+      {
+        "name": "Die Feste-Makro-Regel",
+        "body": "Protein, Fett und Kohlenhydrate haben überall dieselbe Farbe, in Balken, Ringen, Chips und im OCR-Scan.",
+        "section": "colors"
+      },
+      {
+        "name": "Die Tabellenziffern-Regel",
+        "body": "Jede Zahl, die sich ändert oder neben anderen steht (kcal, Uhrzeiten, Gramm), nutzt Tabellenziffern, damit nichts springt.",
+        "section": "typography"
+      },
+      {
+        "name": "Die Kleine-Einheit-Regel",
+        "body": "Einheiten (kcal, g, %) stehen kleiner, leichter und gedämpft hinter der Zahl.",
+        "section": "typography"
+      },
+      {
+        "name": "Die Daumen-Regel",
+        "body": "Häufige Aktionen liegen unten oder in der Mitte der Spalte; Tippziele sind mindestens 2.5rem hoch, kleine Icon-Knöpfe bekommen eine unsichtbar vergrößerte Trefferfläche.",
+        "section": "layout"
+      },
+      {
+        "name": "Die Flach-in-Ruhe-Regel",
+        "body": "Karten und Kacheln haben keinen Schatten; Unterschiede entstehen über die Graustufe.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** die vorhandenen Tokens nutzen (`--bg`, `--surface*`, `--accent`, `--text`, `--muted`, Makrofarben) statt neuer Werte.",
+      "**Do** Karten mit 0.85rem seitlichem Abstand setzen und Hero, Abschnittsbeschriftungen und Kopfzeile auf 1.2rem einrücken.",
+      "**Do** Tippziele mindestens 2.5rem hoch machen und kleine Icons mit unsichtbar vergrößerter Trefferfläche versehen.",
+      "**Do** jede Zahl mit Tabellenziffern und kleiner, gedämpfter Einheit setzen.",
+      "**Do** „über dem Ziel“ immer in Koralle zeigen und „noch übrig“ und Bonus in Limette."
+    ],
+    "donts": [
+      "**Don't** Farben, Schrift oder den Grundstil ändern; Verbesserungen betreffen Abstände, Ausrichtung und die Logik der Anzeigen.",
+      "**Don't** eine zweite Akzentfarbe oder Verläufe als Dekor einführen.",
+      "**Don't** Schatten auf Karten oder Kacheln legen; Tiefe kommt aus den Graustufen.",
+      "**Don't** Text auf Limette in Weiß setzen; dort steht immer Limetten-Tinte.",
+      "**Don't** einen hellen Modus anlegen."
+    ]
+  }
+}
